@@ -3,6 +3,106 @@ import AppKit
 import UniformTypeIdentifiers
 import AirStatKit
 
+// MARK: - Full-width per-core cluster matrix (iStat Menus / Stats style)
+
+/// Full-width per-core cluster section with load-coloured bars, multi-row wrapping for
+/// high-core-count Apple Silicon chips (Ultra 20–32+ cores), and hover readout per core.
+struct PanelCoreClusterSection: View {
+    let title: String
+    let badge: String
+    let prefix: String
+    let loads: [CPULoad]
+    let busy: Double?
+    let tint: Color
+
+    @State private var hoveredCore: Int?
+    @Environment(\.metricFormatter) private var formatter
+
+    /// Split into balanced rows once a cluster exceeds 16 cores (e.g. M5 Ultra 24 P-cores -> 2 x 12)
+    /// so every single core column remains legible and crisp.
+    private var rows: [Range<Int>] {
+        let count = loads.count
+        guard count > 16 else { return count > 0 ? [0..<count] : [] }
+        let half = (count + 1) / 2
+        return [0..<half, half..<count]
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Design.Space.xs) {
+            HStack(spacing: Design.Space.xs) {
+                Text(title)
+                    .font(Design.Text.caption.weight(.medium))
+                    .foregroundStyle(Design.Palette.secondaryText)
+                Text(badge)
+                    .font(Design.Text.micro)
+                    .foregroundStyle(Design.Palette.tertiaryText)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 1)
+                    .background(Design.Palette.track.opacity(0.6), in: Capsule())
+                Spacer(minLength: Design.Space.s)
+                if let index = hoveredCore, loads.indices.contains(index) {
+                    Text("\(prefix)\(index + 1) · \(formatter.percent(loads[index].busy))")
+                        .font(Design.Text.caption.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(Design.Palette.loadTint(for: loads[index].busy, base: tint))
+                } else {
+                    Text(busy.map { formatter.percent($0) } ?? MetricFormatter.unavailable)
+                        .font(Design.Text.value)
+                        .foregroundStyle(Design.Palette.primaryText)
+                }
+            }
+
+            VStack(spacing: 4) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, range in
+                    coreRow(range: range)
+                }
+            }
+        }
+    }
+
+    private func coreRow(range: Range<Int>) -> some View {
+        let count = range.count
+        let barHeight: CGFloat = rows.count > 1 ? 22 : 28
+        return GeometryReader { proxy in
+            let gap: CGFloat = count > 12 ? 2.5 : 3.5
+            let totalGap = gap * CGFloat(max(count - 1, 0))
+            let barWidth = max((proxy.size.width - totalGap) / CGFloat(max(count, 1)), 3)
+            let radius = min(barWidth / 2.2, 3)
+
+            HStack(spacing: gap) {
+                ForEach(Array(range), id: \.self) { index in
+                    let load = min(max(loads[index].busy, 0), 1)
+                    let cellTint = Design.Palette.loadTint(for: load, base: tint)
+                    let isHovered = hoveredCore == index
+                    let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    ZStack(alignment: .bottom) {
+                        shape.fill(Design.Palette.track)
+                        if load > 0 {
+                            Rectangle()
+                                .fill(LinearGradient(
+                                    colors: [cellTint, cellTint.opacity(0.82)],
+                                    startPoint: .top, endPoint: .bottom
+                                ))
+                                .frame(height: max(barHeight * CGFloat(load), 2.5))
+                        }
+                    }
+                    .clipShape(shape)
+                    .frame(width: barWidth, height: barHeight)
+                    .overlay {
+                        if isHovered {
+                            shape.strokeBorder(Design.Palette.primaryText.opacity(0.65), lineWidth: 1)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                    .onHover { hovering in
+                        hoveredCore = hovering ? index : (hoveredCore == index ? nil : hoveredCore)
+                    }
+                }
+            }
+        }
+        .frame(height: barHeight)
+    }
+}
+
 // MARK: - Core strip
 
 /// A core cluster shaped like a `PanelBarRow`: what it is, the cores, how busy they
@@ -239,7 +339,7 @@ struct PanelCopyRow: View {
 
     var body: some View {
         Button(action: copy) {
-            ReadoutRow(label, showsCopied ? "Copied" : value)
+            ReadoutRow(label, showsCopied ? "已复制" : value)
                 .background(
                     RoundedRectangle(cornerRadius: Design.Radius.control, style: .continuous)
                         .fill(isHovering ? Design.Palette.track : .clear)
@@ -263,8 +363,8 @@ struct PanelCopyRow: View {
             showsCopied = false
         }
         .accessibilityLabel(label)
-        .accessibilityValue(showsCopied ? "Copied" : value)
-        .accessibilityHint("Copies the value")
+        .accessibilityValue(showsCopied ? "已复制" : value)
+        .accessibilityHint("点击复制")
     }
 
     private func copy() {

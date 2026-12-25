@@ -23,8 +23,8 @@ public enum TemperatureUnit: String, Sendable, Codable, CaseIterable, Equatable,
 
     public var label: String {
         switch self {
-        case .celsius: return "Celsius (°C)"
-        case .fahrenheit: return "Fahrenheit (°F)"
+        case .celsius: return "摄氏度 (°C)"
+        case .fahrenheit: return "华氏度 (°F)"
         }
     }
     public var suffix: String {
@@ -42,8 +42,8 @@ public enum NetworkRateUnit: String, Sendable, Codable, CaseIterable, Equatable,
 
     public var label: String {
         switch self {
-        case .bytes: return "Bytes per second (MB/s)"
-        case .bits: return "Bits per second (Mbps)"
+        case .bytes: return "字节每秒 (MB/s)"
+        case .bits: return "比特每秒 (Mbps)"
         }
     }
 }
@@ -57,8 +57,8 @@ public enum ByteUnitStyle: String, Sendable, Codable, CaseIterable, Equatable, H
 
     public var label: String {
         switch self {
-        case .binary: return "Binary (1 GB = 1024 MB)"
-        case .decimal: return "Decimal (1 GB = 1000 MB)"
+        case .binary: return "二进制 (1 GB = 1024 MB)"
+        case .decimal: return "十进制 (1 GB = 1000 MB)"
         }
     }
     public var base: Double { self == .binary ? 1024 : 1000 }
@@ -69,9 +69,9 @@ public enum AppearanceMode: String, Sendable, Codable, CaseIterable, Equatable, 
 
     public var label: String {
         switch self {
-        case .system: return "Match System"
-        case .light: return "Light"
-        case .dark: return "Dark"
+        case .system: return "跟随系统"
+        case .light: return "浅色"
+        case .dark: return "深色"
         }
     }
 }
@@ -91,23 +91,23 @@ public enum MenuBarMetric: String, Sendable, Codable, CaseIterable, Equatable, H
 
     public var label: String {
         switch self {
-        case .cpuUsage: return "CPU Usage"
-        case .cpuTemperature: return "CPU Temperature"
-        case .cpuFrequency: return "CPU Frequency"
-        case .memoryUsage: return "Memory Usage"
-        case .memoryPressure: return "Memory Pressure"
-        case .gpuUsage: return "GPU Usage"
-        case .networkThroughput: return "Network (Up & Down)"
-        case .networkUpload: return "Network Upload"
-        case .networkDownload: return "Network Download"
-        case .diskActivity: return "Disk Activity"
-        case .diskFree: return "Disk Free"
-        case .diskUsage: return "Disk Usage"
-        case .battery: return "Battery"
-        case .batteryTime: return "Battery Time Remaining"
-        case .systemPower: return "System Power"
-        case .fanSpeed: return "Fan Speed"
-        case .uptime: return "Uptime"
+        case .cpuUsage: return "CPU 利用率"
+        case .cpuTemperature: return "CPU 温度"
+        case .cpuFrequency: return "CPU 频率"
+        case .memoryUsage: return "内存占用"
+        case .memoryPressure: return "内存压力"
+        case .gpuUsage: return "GPU 利用率"
+        case .networkThroughput: return "网络速率（上传/下载）"
+        case .networkUpload: return "网络上传"
+        case .networkDownload: return "网络下载"
+        case .diskActivity: return "磁盘读写"
+        case .diskFree: return "磁盘可用空间"
+        case .diskUsage: return "磁盘已用比例"
+        case .battery: return "电池电量"
+        case .batteryTime: return "电池剩余时间"
+        case .systemPower: return "整机功耗"
+        case .fanSpeed: return "风扇转速"
+        case .uptime: return "运行时间"
         }
     }
 
@@ -136,36 +136,23 @@ public enum MenuBarMetric: String, Sendable, Codable, CaseIterable, Equatable, H
         case .uptime, .batteryTime, .cpuFrequency, .diskFree:
             return [.text, .iconAndText]
         case .battery:
-            // The only metric the system's own indicator can draw, and the one it
-            // should draw by default, so it leads the list.
             return [.battery] + MenuBarDisplayStyle.general
         case .networkThroughput:
-            // The readout that is already two directions, so it is the one the
-            // two lights can stand in for, and a pair is the only thing the
-            // stacked style has to stack.
-            return MenuBarDisplayStyle.general + [.statusDot, .stackedPair]
+            return [.stackedPair] + MenuBarDisplayStyle.general + [.statusDot]
         case .diskActivity:
-            // The other two-direction readout: read over write stacks the same
-            // way up does over down.
-            return MenuBarDisplayStyle.general + [.stackedPair]
+            return [.stackedPair] + MenuBarDisplayStyle.general
         case .cpuUsage, .gpuUsage, .memoryUsage, .memoryPressure, .diskUsage:
-            // The readouts that are a fraction of a known ceiling, which is the only
-            // thing a fill level can honestly draw.
-            return MenuBarDisplayStyle.general + [.bar]
+            return [.meter] + MenuBarDisplayStyle.general + [.bar]
+        case .cpuTemperature:
+            return [.meter] + MenuBarDisplayStyle.general
         default:
             return MenuBarDisplayStyle.general
         }
     }
 }
 
-/// How one readout draws.
-///
-/// The general styles are the number, the number's history, and the number with a mark
-/// saying which metric it is. The rest each draw one shape for the metrics that shape
-/// can honestly stand for: the system battery indicator for the charge, two activity
-/// lights for the up-and-down network readout, and a fill level for the readouts that
-/// are a fraction of a known ceiling.
 public enum MenuBarDisplayStyle: String, Sendable, Codable, CaseIterable, Equatable, Hashable {
+    case meter
     case text
     case graph
     case textAndGraph
@@ -173,36 +160,27 @@ public enum MenuBarDisplayStyle: String, Sendable, Codable, CaseIterable, Equata
     case battery
     case statusDot
     case bar
-    /// A paired readout drawn as two stacked rows — glyphs in one shared column,
-    /// values right-aligned beside them — instead of both directions on one line.
     case stackedPair
 
-    /// The styles any numeric readout can take. The indicator styles are left out
-    /// because each draws one kind of metric and nothing else.
     public static let general: [MenuBarDisplayStyle] = [.text, .graph, .textAndGraph, .iconAndText]
 
     public var label: String {
         switch self {
-        case .text: return "Text"
-        case .graph: return "Graph"
-        case .textAndGraph: return "Text & Graph"
-        case .iconAndText: return "Icon & Text"
-        case .battery: return "Battery Indicator"
-        case .statusDot: return "Status Dot"
-        case .bar: return "Compact Bar"
-        case .stackedPair: return "Stacked Pair"
+        case .meter: return "仪表块"
+        case .text: return "纯文字"
+        case .graph: return "折线图"
+        case .textAndGraph: return "文字与折线"
+        case .iconAndText: return "图标与文字"
+        case .battery: return "电池图标"
+        case .statusDot: return "状态灯"
+        case .bar: return "竖向进度条"
+        case .stackedPair: return "双行速率"
         }
     }
 
-    /// Whether a caption would add anything. It would not for the two styles that
-    /// already name their metric with a glyph, and the status dots are meant to be
-    /// the smallest thing on the bar, so they carry no text at all. A bar is an
-    /// anonymous shape, so the caption is what says which fraction it is. The
-    /// stacked pair is already the two rows a 22-point bar fits — a caption on top
-    /// would be a third.
     public var supportsCaption: Bool {
         switch self {
-        case .text, .graph, .textAndGraph, .bar: return true
+        case .meter, .text, .graph, .textAndGraph, .bar: return true
         case .iconAndText, .battery, .statusDot, .stackedPair: return false
         }
     }
@@ -276,7 +254,7 @@ public struct MenuBarSettings: Sendable, Codable, Equatable {
     public static let usesFixedWidth = true
     /// Previously `itemSpacing`, a 0–24 slider. 8 is the gap AppKit puts between its
     /// own status items, which is the gap this has to match to look like it belongs.
-    public static let itemSpacing: Double = 8
+    public static let itemSpacing: Double = 10
 
     public init(items: [MenuBarItemConfig] = MenuBarSettings.defaultItems,
                 usesCombinedItem: Bool = true,
@@ -286,31 +264,12 @@ public struct MenuBarSettings: Sendable, Codable, Equatable {
         self.isVisible = isVisible
     }
 
-    /// CPU, its temperature, GPU, and the battery.
-    ///
-    /// Network throughput stays out: it is by far the widest element — two values plus
-    /// units — and a menu bar item wider than everything Apple ships gets silently
-    /// dropped on a notched display when a few other extras are present. It is one
-    /// click away in Settings for those who want it.
-    ///
-    /// The three numbers carry their name above their number rather than an icon beside
-    /// it. An icon is a guess the reader has to make — a chip glyph is CPU to whoever
-    /// drew it and "some hardware" to everyone else — while "CPU" is four narrow
-    /// characters set at eight points, above the number, in a column the number was
-    /// already paying for. No sparkline: at 34pt wide it reads as a scribble, and it
-    /// was the single widest element left.
-    ///
-    /// The battery is the exception and takes no caption and no number. It draws as the
-    /// system's own indicator, which every user already reads without being told what
-    /// it is or what the fill means.
-    ///
-    /// Only a fresh install sees this. Anyone with a settings file already has their own
-    /// `menuBar.items` and keeps them.
     public static let defaultItems: [MenuBarItemConfig] = [
-        MenuBarItemConfig(metric: .cpuUsage, style: .text, showsCaption: true),
-        MenuBarItemConfig(metric: .cpuTemperature, style: .text, showsCaption: true),
-        MenuBarItemConfig(metric: .gpuUsage, style: .text, showsCaption: true),
-        MenuBarItemConfig(metric: .battery, style: .battery, showsCaption: false),
+        MenuBarItemConfig(metric: .cpuUsage, style: .meter, showsCaption: true),
+        MenuBarItemConfig(metric: .memoryUsage, style: .meter, showsCaption: true),
+        MenuBarItemConfig(metric: .gpuUsage, style: .meter, showsCaption: true),
+        MenuBarItemConfig(metric: .networkThroughput, style: .stackedPair, showsCaption: false),
+        MenuBarItemConfig(metric: .cpuTemperature, style: .meter, showsCaption: true),
     ]
 
     public var enabledItems: [MenuBarItemConfig] { items.filter(\.isEnabled) }
@@ -339,15 +298,15 @@ public enum PanelModule: String, Sendable, Codable, CaseIterable, Equatable, Has
 
     public var label: String {
         switch self {
-        case .cpu: return "CPU"
-        case .memory: return "Memory"
-        case .gpu: return "GPU"
-        case .network: return "Network"
-        case .disk: return "Disk"
-        case .battery: return "Battery"
-        case .thermal: return "Temperature"
-        case .processes: return "Top Processes"
-        case .system: return "System"
+        case .cpu: return "处理器"
+        case .memory: return "内存"
+        case .gpu: return "显卡 GPU"
+        case .network: return "网络"
+        case .disk: return "磁盘"
+        case .battery: return "电池与电源"
+        case .thermal: return "温度与风扇"
+        case .processes: return "热门进程"
+        case .system: return "系统信息"
         }
     }
 
@@ -384,10 +343,7 @@ public struct PanelSettings: Sendable, Codable, Equatable {
     /// What Top Processes ranks by, picked in the module itself.
     public var processSort: ProcessSortKey
 
-    /// Fixed layout, previously the `width` setting. 380pt gives a detail grid three
-    /// columns and a process name room beside its icon, and still leaves the panel
-    /// narrower than the narrowest MacBook screen at any status item position.
-    public static let width: Double = 380
+    public static let width: Double = 400
     /// Previously `processRowCount`.
     public static let processRowCount = 5
     /// The ways Top Processes can rank. Memory is left out because the Memory module
@@ -395,50 +351,26 @@ public struct PanelSettings: Sendable, Codable, Equatable {
     public static let processSortOptions: [ProcessSortKey] = [.cpu, .diskIO, .energy]
 
     public init(collapsedModules: Set<PanelModule> = PanelSettings.defaultCollapsed,
-                showsHistoryChart: Bool = false,
+                showsHistoryChart: Bool = true,
                 processSort: ProcessSortKey = .cpu) {
-        self.collapsedModules = Self.accordion(collapsedModules)
+        self.collapsedModules = collapsedModules
         self.showsHistoryChart = showsHistoryChart
         self.processSort = Self.processSortOptions.contains(processSort) ? processSort : .cpu
     }
 
-    /// The collapsed set after a click on `module`'s header.
-    ///
-    /// One module open at a time. Opening a second one used to stack its detail under
-    /// the first, and with charts under every module the panel ran off a 13-inch
-    /// screen by the third click. Opening a module now closes whichever one was open,
-    /// so the panel is never taller than the list plus one detail.
+    /// Toggles a single module independently so CPU cores and other modules can stay open together.
     public func collapsedModules(toggling module: PanelModule) -> Set<PanelModule> {
-        if collapsedModules.contains(module) {
-            return Set(PanelModule.allCases).subtracting([module])
+        var next = collapsedModules
+        if next.contains(module) {
+            next.remove(module)
+        } else {
+            next.insert(module)
         }
-        return Set(PanelModule.allCases)
+        return next
     }
 
-    /// At most one module open. A settings file written before the accordion may hold
-    /// several; the first in panel order keeps its place and the rest close.
-    static func accordion(_ collapsed: Set<PanelModule>) -> Set<PanelModule> {
-        guard let open = PanelModule.allCases.first(where: { !collapsed.contains($0) }) else {
-            return collapsed
-        }
-        return Set(PanelModule.allCases).subtracting([open])
-    }
-
-    /// Every module starts collapsed.
-    ///
-    /// A collapsed module still shows its heading and its headline value, so nothing
-    /// glanceable is lost — only the detail rows are hidden. Collapsed it reads as a
-    /// summary you can scan, and the detail is one click away where the user actually
-    /// wants it.
-    ///
-    /// CPU and Memory used to be left open, on the reasoning that a panel opening to
-    /// nothing but headings looks inert. It reads as an inconsistency instead: two
-    /// modules are already showing detail nobody asked for, the panel opens at an
-    /// awkward in-between height, and the two that happen to be open are the two
-    /// someone chose years ago rather than the two this user cares about. Uniformly
-    /// closed is the shorter, quieter, more predictable panel — and every module is
-    /// one click from open.
-    public static let defaultCollapsed: Set<PanelModule> = Set(PanelModule.allCases)
+    /// CPU (with per-core utilization) and Memory open by default for instant at-a-glance diagnostics.
+    public static let defaultCollapsed: Set<PanelModule> = Set(PanelModule.allCases).subtracting([.cpu, .memory])
 
     /// Every module, in declaration order. Was a stored order plus an enabled set;
     /// with the ordering and toggling UI gone there is one canonical arrangement, and
@@ -456,8 +388,8 @@ public struct PanelSettings: Sendable, Codable, Equatable {
     /// read, and an unknown key has never been an error here.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        collapsedModules = Self.accordion(c.value(.collapsedModules, or: PanelSettings.defaultCollapsed))
-        showsHistoryChart = c.value(.showsHistoryChart, or: false)
+        collapsedModules = c.value(.collapsedModules, or: PanelSettings.defaultCollapsed)
+        showsHistoryChart = c.value(.showsHistoryChart, or: true)
         let sort = c.value(.processSort, or: ProcessSortKey.cpu)
         processSort = Self.processSortOptions.contains(sort) ? sort : .cpu
     }
@@ -470,9 +402,9 @@ public enum ChartStyle: String, Sendable, Codable, CaseIterable, Equatable, Hash
 
     public var label: String {
         switch self {
-        case .line: return "Line"
-        case .filledLine: return "Filled Line"
-        case .bars: return "Bars"
+        case .line: return "折线"
+        case .filledLine: return "填充面积"
+        case .bars: return "柱状图"
         }
     }
 }
@@ -529,11 +461,11 @@ public enum DesktopWidgetCorner: String, Sendable, Codable, CaseIterable, Equata
 
     public var label: String {
         switch self {
-        case .topLeft: return "Top Left"
-        case .topRight: return "Top Right"
-        case .bottomLeft: return "Bottom Left"
-        case .bottomRight: return "Bottom Right"
-        case .free: return "Custom Position"
+        case .topLeft: return "左上角"
+        case .topRight: return "右上角"
+        case .bottomLeft: return "左下角"
+        case .bottomRight: return "右下角"
+        case .free: return "自定义位置"
         }
     }
 }
@@ -555,17 +487,17 @@ public enum DesktopWidgetDepth: String, Sendable, Codable, CaseIterable, Equatab
 
     public var label: String {
         switch self {
-        case .aboveEverything: return "Above Everything"
-        case .withWindows: return "With Other Windows"
-        case .wallpaper: return "On the Wallpaper"
+        case .aboveEverything: return "置顶显示"
+        case .withWindows: return "常规悬浮"
+        case .wallpaper: return "贴合壁纸"
         }
     }
 
     public var detail: String {
         switch self {
-        case .aboveEverything: return "Stays visible over full-screen apps."
-        case .withWindows: return "A normal floating window."
-        case .wallpaper: return "Behind every window, on the desktop picture."
+        case .aboveEverything: return "始终显示在所有窗口（含全屏应用）之上。"
+        case .withWindows: return "常规悬浮窗口，不遮挡全屏应用。"
+        case .wallpaper: return "位于所有窗口底层，直接贴在桌面壁纸上。"
         }
     }
 }
@@ -676,13 +608,13 @@ public enum ThresholdMetric: String, Sendable, Codable, CaseIterable, Equatable,
 
     public var label: String {
         switch self {
-        case .cpuUsage: return "Sustained CPU usage above"
-        case .memoryPressure: return "Memory pressure above"
-        case .diskFree: return "Startup disk free space below"
-        case .batteryLow: return "Battery drops below"
-        case .batteryFull: return "Battery reaches"
-        case .cpuTemperature: return "CPU temperature above"
-        case .thermalPressure: return "Thermal pressure reaches"
+        case .cpuUsage: return "CPU 持续高于"
+        case .memoryPressure: return "内存压力高于"
+        case .diskFree: return "系统盘可用低于"
+        case .batteryLow: return "电池电量低于"
+        case .batteryFull: return "电池充至"
+        case .cpuTemperature: return "CPU 温度高于"
+        case .thermalPressure: return "热压力达到"
         }
     }
 
@@ -811,10 +743,10 @@ public enum ShortcutAction: String, Sendable, Codable, CaseIterable, Equatable, 
 
     public var label: String {
         switch self {
-        case .togglePanel: return "Show / Hide Panel"
-        case .toggleDesktopWidget: return "Show / Hide Desktop Widget"
-        case .toggleMenuBarItem: return "Show / Hide Menu Bar Item"
-        case .openSettings: return "Open Settings"
+        case .togglePanel: return "显示 / 隐藏状态面板"
+        case .toggleDesktopWidget: return "显示 / 隐藏桌面组件"
+        case .toggleMenuBarItem: return "显示 / 隐藏菜单栏图标"
+        case .openSettings: return "打开设置"
         }
     }
 }
@@ -861,7 +793,7 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
                 appearance: AppearanceMode = .system,
                 temperatureUnit: TemperatureUnit = .celsius,
                 networkRateUnit: NetworkRateUnit = .bytes,
-                shortensNetworkRates: Bool = false,
+                shortensNetworkRates: Bool = true,
                 byteUnitStyle: ByteUnitStyle = .decimal,
                 showsPercentSign: Bool = true,
                 throttlesWhenOccluded: Bool = true,

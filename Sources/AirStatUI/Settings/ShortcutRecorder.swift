@@ -111,8 +111,8 @@ struct ShortcutRecorderField: View {
     }
 
     private var fieldTitle: String {
-        if isRecording { return "Recording…" }
-        guard let shortcut else { return "Record Shortcut" }
+        if isRecording { return "请按键…" }
+        guard let shortcut else { return "录制快捷键" }
         return ShortcutDisplay.string(for: shortcut)
     }
 

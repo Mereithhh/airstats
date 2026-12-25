@@ -20,21 +20,16 @@ public enum MetricFailure: Sendable, Equatable, Hashable {
         case .unsupported(let s): return s
         case .failed(let s): return s
         case .denied(let s): return s
-        case .pending: return "Collecting…"
+        case .pending: return "正在采集数据…"
         }
     }
 
-    /// A two-word stand-in for `message`, for surfaces too narrow to wrap prose.
-    ///
-    /// The desktop widget shows this in the slot a reading would have occupied, so a metric
-    /// this Mac cannot provide costs one line instead of three. The full message is
-    /// still what the tooltip and VoiceOver read out.
     public var shortLabel: String {
         switch self {
-        case .unsupported: return "Unavailable"
-        case .failed: return "No reading"
-        case .denied: return "No access"
-        case .pending: return "Collecting…"
+        case .unsupported: return "不可用"
+        case .failed: return "无读数"
+        case .denied: return "无权限"
+        case .pending: return "采集中…"
         }
     }
 

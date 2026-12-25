@@ -43,25 +43,23 @@ struct AboutPane: View {
             Section {
                 MetricContent(systemState) { system in
                     Group {
-                        LabeledContent("Computer", value: system.computerName)
-                        LabeledContent("Model", value: system.modelName)
-                        LabeledContent("Chip", value: system.chipName)
-                        LabeledContent("Cores", value: coreText(system))
-                        LabeledContent("Memory", value: formatter.memory(system.totalMemoryBytes))
-                        LabeledContent("System", value: "\(system.osName) \(system.osVersion) (\(system.osBuild))")
-                        LabeledContent("Uptime", value: formatter.compactUptime(system.uptime))
+                        LabeledContent("设备名称", value: system.computerName)
+                        LabeledContent("机型", value: system.modelName)
+                        LabeledContent("芯片", value: system.chipName)
+                        LabeledContent("核心数", value: coreText(system))
+                        LabeledContent("内存", value: formatter.memory(system.totalMemoryBytes))
+                        LabeledContent("系统版本", value: "\(system.osName) \(system.osVersion) (\(system.osBuild))")
+                        LabeledContent("运行时间", value: formatter.compactUptime(system.uptime))
                     }
                 }
             } header: {
-                Text("This Mac")
+                Text("本机信息")
             }
 
             Section {
                 HStack(spacing: Design.Space.l) {
-                    Button("Export…") { export() }
-                        .accessibilityHint("Writes your settings to a JSON file")
-                    Button("Import…") { importSettings() }
-                        .accessibilityHint("Replaces your settings from a JSON file")
+                    Button("导出配置…") { export() }
+                    Button("导入配置…") { importSettings() }
                     Spacer()
                 }
                 if let transferResult {
@@ -71,34 +69,30 @@ struct AboutPane: View {
                         SettingsFootnote(transferResult)
                     }
                 }
-                LabeledContent("Location", value: settings.settingsFileURL.path)
+                LabeledContent("文件位置", value: settings.settingsFileURL.path)
                     .font(.callout)
                     .foregroundStyle(Design.Palette.secondaryText)
                     .textSelection(.enabled)
-                Button("Show in Finder") {
+                Button("在访达中显示") {
                     NSWorkspace.shared.activateFileViewerSelecting([settings.settingsFileURL])
                 }
             } header: {
-                Text("Settings File")
+                Text("配置文件")
             }
 
-            // One section's defaults are restored from the bar under that section's
-            // own pane, where the user can see what is about to change. This is the
-            // only reset that reaches settings you are not looking at, so it is the
-            // only one that belongs here.
             Section {
-                Button("Restore All Settings…", role: .destructive) { isConfirmingFullReset = true }
-                    .confirmationDialog("Restore every setting to its defaults?",
+                Button("恢复全部默认设置…", role: .destructive) { isConfirmingFullReset = true }
+                    .confirmationDialog("将全部设置恢复为默认？",
                                         isPresented: $isConfirmingFullReset) {
-                        Button("Restore All Settings", role: .destructive) {
+                        Button("恢复全部默认", role: .destructive) {
                             settings.resetToDefaults()
                         }
-                        Button("Cancel", role: .cancel) {}
+                        Button("取消", role: .cancel) {}
                     } message: {
-                        Text("Your menu bar readouts, desktop widget, colours, notification rules and shortcuts all go back to how AirStats shipped.")
+                        Text("菜单栏项目、桌面组件、配色、通知规则与快捷键都将恢复到初始状态。")
                     }
             } header: {
-                Text("Reset")
+                Text("重置")
             } footer: {
                 if let diagnostic = settings.loadDiagnostic {
                     SettingsCaution(diagnostic)
@@ -112,19 +106,18 @@ struct AboutPane: View {
     /// compares releases by and means nothing to the person reading it.
     private var versionText: String {
         guard let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String else {
-            // Running the bare SwiftPM binary rather than the assembled .app.
-            return "Development build"
+            return "本地定制开发版"
         }
-        return "Version \(short)"
+        return "版本 \(short)"
     }
 
     private func coreText(_ system: SystemInfoSnapshot) -> String {
-        var text = "\(system.logicalCores)"
+        var text = "\(system.logicalCores) 核"
         if system.performanceCores > 0 || system.efficiencyCores > 0 {
-            text += " (\(system.performanceCores) performance, \(system.efficiencyCores) efficiency)"
+            text += "（\(system.performanceCores) 性能核，\(system.efficiencyCores) 能效核）"
         }
         if let gpu = system.gpuCoreCount {
-            text += " · \(gpu) GPU"
+            text += " · \(gpu) 核 GPU"
         }
         return text
     }

@@ -203,21 +203,19 @@ public struct StackedCompositionBar: View {
 }
 
 extension CompositionSegment {
-    /// Memory's breakdown as the panel draws it: four shades of the memory tint for the
-    /// parts in use, and free memory last as the remainder.
+    /// Classic 4-colour macOS memory breakdown (App blue, Wired orange, Compressed purple, Cached green).
     public static func memory(_ memory: MemorySnapshot) -> [CompositionSegment] {
-        let tint = Design.Palette.metric(.memory)
-        let shades = ChartPalette.composition(tint, count: 4)
-        return [
-            CompositionSegment(id: "app", label: "App", value: Double(memory.appBytes),
-                               tint: shades[0]),
-            CompositionSegment(id: "wired", label: "Wired", value: Double(memory.wiredBytes),
-                               tint: shades[1]),
-            CompositionSegment(id: "compressed", label: "Compressed", shortLabel: "Comp",
-                               value: Double(memory.compressedBytes), tint: shades[2]),
-            CompositionSegment(id: "cached", label: "Cached", value: Double(memory.cachedBytes),
-                               tint: shades[3]),
-            CompositionSegment(id: "free", label: "Free", value: Double(memory.freeBytes),
+        [
+            CompositionSegment(id: "app", label: "应用", shortLabel: "应用",
+                               value: Double(memory.appBytes), tint: Color(nsColor: .systemBlue)),
+            CompositionSegment(id: "wired", label: "联动", shortLabel: "联动",
+                               value: Double(memory.wiredBytes), tint: Color(nsColor: .systemOrange)),
+            CompositionSegment(id: "compressed", label: "压缩", shortLabel: "压缩",
+                               value: Double(memory.compressedBytes), tint: Color(nsColor: .systemPurple)),
+            CompositionSegment(id: "cached", label: "缓存", shortLabel: "缓存",
+                               value: Double(memory.cachedBytes), tint: Color(nsColor: .systemGreen)),
+            CompositionSegment(id: "free", label: "空闲", shortLabel: "空闲",
+                               value: Double(memory.freeBytes),
                                tint: Design.Palette.track, isRemainder: true),
         ]
     }

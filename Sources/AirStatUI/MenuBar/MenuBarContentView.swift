@@ -120,6 +120,18 @@ public final class MenuBarContentView: NSView {
         static let barFillInset: CGFloat = 2
         static let barFillRadius: CGFloat = 1.5
         static let barMinimumFill: CGFloat = 2
+
+        /// Meter style: a sleek 3.5pt vertical accent bar beside a strictly left-aligned
+        /// two-row readout, sharing a uniform 15pt visual height across the entire bar.
+        static let meterHeight: CGFloat = 15
+        static let meterBarWidth: CGFloat = 3.5
+        static let meterBarGap: CGFloat = 4.5
+        static let meterBarMinimumFill: CGFloat = 2.5
+        static let meterTrackAlpha: CGFloat = 0.22
+        static let dividerHeight: CGFloat = 12
+        static let dividerAlpha: CGFloat = 0.16
+        static let pairValueFontSize: CGFloat = 8.5
+        static let pairGlyphFontSize: CGFloat = 8
         /// The bolt, in a unit box with y running up as this view's coordinates do.
         ///
         /// Traced off `bolt.fill` rather than invented: the symbol was rasterised at 200
@@ -238,6 +250,7 @@ public final class MenuBarContentView: NSView {
         var battery: CGFloat = 0
         var caption: CGFloat = 0
         var bar: CGFloat = 0
+        var meter: CGFloat = 0
         var statusDot: CGFloat = 0
         var graph: CGFloat = 0
         /// Width of the caption-above-value column, when the item stacks. The caption
@@ -266,6 +279,7 @@ public final class MenuBarContentView: NSView {
             append(battery, after: Layout.partGap)
             append(caption, after: Layout.partGap)
             append(bar, after: Layout.partGap)
+            append(meter, after: Layout.partGap)
             append(statusDot, after: Layout.partGap)
             append(graph, after: Layout.partGap)
             append(stack, after: Layout.partGap)
@@ -285,14 +299,14 @@ public final class MenuBarContentView: NSView {
     /// its two directions are already the two rows a 22-point bar fits, and a caption
     /// on top would be three.
     private func isStacked(_ item: MenuBarItemRender) -> Bool {
-        item.caption != nil && item.style.drawsValue && !item.isUnavailable
+        item.caption != nil && item.style.drawsValue && item.style != .meter && !item.isUnavailable
             && item.secondary == nil
     }
 
     private func geometry(for item: MenuBarItemRender, symbol: SymbolAsset?,
                           model: MenuBarRenderModel) -> Geometry {
         var geometry = Geometry()
-        if let caption = item.caption, !isStacked(item), item.style != .bar {
+        if let caption = item.caption, !isStacked(item), item.style != .bar, item.style != .meter {
             geometry.caption = width(caption, role: .caption)
         }
 
@@ -302,6 +316,14 @@ public final class MenuBarContentView: NSView {
         // which is a sensor event, not a per-sample one.
         guard !item.isUnavailable else {
             geometry.primaryValue = width(MetricFormatter.unavailable, role: .value)
+            return geometry
+        }
+
+        if item.style == .meter {
+            let valueWidth = reservedWidth(item.primary, model: model, role: .stackedValue)
+            let captionWidth = item.caption.map { width($0, role: .stackedCaption) } ?? 0
+            let textColumn = max(valueWidth, captionWidth)
+            geometry.meter = Layout.meterBarWidth + Layout.meterBarGap + textColumn
             return geometry
         }
 
@@ -348,10 +370,10 @@ public final class MenuBarContentView: NSView {
         // stacked size. Everything is measured off the reserved strings, so the
         // block's width is as fixed as a single value's.
         if item.style == .stackedPair, let secondary = item.secondary {
-            let glyphs = max(glyphWidth(item.primary, role: .stackedValue),
-                             glyphWidth(secondary, role: .stackedValue))
-            let values = max(reservedWidth(item.primary, model: model, role: .stackedValue),
-                             reservedWidth(secondary, model: model, role: .stackedValue))
+            let glyphs = max(glyphWidth(item.primary, role: .pairGlyph),
+                             glyphWidth(secondary, role: .pairGlyph))
+            let values = max(reservedWidth(item.primary, model: model, role: .pairValue),
+                             reservedWidth(secondary, model: model, role: .pairValue))
             geometry.pair = (glyphs > 0 ? glyphs + Layout.glyphGap : 0) + values
             return geometry
         }
@@ -424,7 +446,24 @@ public final class MenuBarContentView: NSView {
 
         context.saveGState()
         context.textMatrix = .identity
-        for placement in placements {
+        for (index, placement) in placements.enumerated() {
+            if index > 0 {
+                let prev = placements[index - 1]
+                let packed = placement.item.style == .bar && prev.item.style == .bar
+                if !packed {
+                    let dividerX = (prev.x + prev.geometry.width + placement.x) / 2
+                    let lineWidth = 1 / scale
+                    let dividerRect = CGRect(
+                        x: snap(dividerX - lineWidth / 2, scale),
+                        y: snap(bounds.midY - Layout.dividerHeight / 2, scale),
+                        width: lineWidth,
+                        height: Layout.dividerHeight
+                    )
+                    context.setFillColor(palette.base.withAlphaComponent(
+                        palette.base.alphaComponent * Layout.dividerAlpha).cgColor)
+                    context.fill(dividerRect)
+                }
+            }
             draw(placement, palette: palette, scale: scale, context: context)
         }
         context.restoreGState()
@@ -482,6 +521,13 @@ public final class MenuBarContentView: NSView {
             gap(Layout.partGap)
             drawBar(item, x: x, colors: colors, scale: scale, context: context)
             x += geometry.bar
+        }
+
+        if geometry.meter > 0 {
+            gap(Layout.partGap)
+            drawMeter(item, x: x, width: geometry.meter, colors: colors,
+                      scale: scale, context: context)
+            x += geometry.meter
         }
 
         if geometry.statusDot > 0 {
@@ -606,40 +652,99 @@ public final class MenuBarContentView: NSView {
     private func drawPair(_ item: MenuBarItemRender, secondary: MenuBarLine,
                           in x: CGFloat, width columnWidth: CGFloat,
                           colors: ItemColors, scale: CGFloat, context: CGContext) {
-        let cap = fonts[.stackedValue].capHeight
-        let total = cap * 2 + Design.MenuBar.stackedRowGap
-        let glyphColumn = max(item.primary.glyph.map { width($0, role: .stackedValue) } ?? 0,
-                              secondary.glyph.map { width($0, role: .stackedValue) } ?? 0)
+        let cap = fonts[.pairValue].capHeight
+        let boxTop = bounds.midY + Layout.meterHeight / 2
+        let boxBottom = bounds.midY - Layout.meterHeight / 2
+        let glyphColumn = max(item.primary.glyph.map { width($0, role: .pairGlyph) } ?? 0,
+                              secondary.glyph.map { width($0, role: .pairGlyph) } ?? 0)
+        let alpha = colors.mark.alphaComponent
+        let upGlyphColor = (item.tint != nil)
+            ? colors.glyph
+            : NSColor.systemCyan.withAlphaComponent(alpha).cgColor
+        let downGlyphColor = (item.tint != nil)
+            ? colors.glyph
+            : NSColor.systemGreen.withAlphaComponent(alpha).cgColor
 
-        for (line, baseline) in [(secondary, bounds.midY + total / 2 - cap),
-                                 (item.primary, bounds.midY - total / 2)] {
+        let rows: [(MenuBarLine, CGFloat, CGColor)] = [
+            (secondary, boxTop - cap, upGlyphColor),
+            (item.primary, boxBottom, downGlyphColor),
+        ]
+        for (line, baseline, glyphColor) in rows {
             if let glyph = line.glyph {
-                drawText(glyph, role: .stackedValue,
-                         x: x + (glyphColumn - width(glyph, role: .stackedValue)) / 2,
-                         baseline: baseline, color: colors.glyph, scale: scale,
+                drawText(glyph, role: .pairGlyph,
+                         x: x + (glyphColumn - width(glyph, role: .pairGlyph)) / 2,
+                         baseline: baseline, color: glyphColor, scale: scale,
                          context: context)
             }
-            drawText(line.valueText, role: .stackedValue,
-                     x: x + columnWidth - width(line.valueText, role: .stackedValue),
+            drawText(line.valueText, role: .pairValue,
+                     x: x + columnWidth - width(line.valueText, role: .pairValue),
                      baseline: baseline, color: colors.value, scale: scale, context: context)
         }
     }
 
-    /// What one item paints each of its parts with.
+    /// Sleek vertical colour bar paired with strictly left-aligned caption + value inside
+    /// a fixed 14pt vertical box — uniform height and crisp alignment across every item.
+    private func drawMeter(_ item: MenuBarItemRender, x: CGFloat, width: CGFloat,
+                           colors: ItemColors, scale: CGFloat, context: CGContext) {
+        let boxTop = bounds.midY + Layout.meterHeight / 2
+        let boxBottom = bounds.midY - Layout.meterHeight / 2
+        let barRect = snapped(CGRect(x: x, y: boxBottom,
+                                     width: Layout.meterBarWidth,
+                                     height: Layout.meterHeight), scale: scale)
+        let barRadius = barRect.width / 2
+
+        context.addPath(CGPath(roundedRect: barRect, cornerWidth: barRadius,
+                               cornerHeight: barRadius, transform: nil))
+        context.setFillColor(colors.track.cgColor)
+        context.fillPath()
+
+        let level = min(max(item.level ?? 0, 0), 1)
+        if level > 0, barRect.height > 0 {
+            let fillHeight = max(barRect.height * level, Layout.meterBarMinimumFill)
+            let fillRect = snapped(CGRect(x: barRect.minX, y: barRect.minY,
+                                          width: barRect.width,
+                                          height: min(fillHeight, barRect.height)), scale: scale)
+            let fillRadius = min(barRadius, fillRect.height / 2)
+            let barTint = meterBarColor(for: item, level: level, fallback: colors.mark)
+            context.addPath(CGPath(roundedRect: fillRect, cornerWidth: fillRadius,
+                                   cornerHeight: fillRadius, transform: nil))
+            context.setFillColor(barTint.cgColor)
+            context.fillPath()
+        }
+
+        let textX = x + Layout.meterBarWidth + Layout.meterBarGap
+        let valueCap = fonts[.stackedValue].capHeight
+        if let caption = item.caption {
+            let captionCap = fonts[.stackedCaption].capHeight
+            drawText(caption, role: .stackedCaption, x: textX,
+                     baseline: boxTop - captionCap,
+                     color: colors.caption, scale: scale, context: context)
+            drawText(item.primary.valueText, role: .stackedValue, x: textX,
+                     baseline: boxBottom,
+                     color: colors.value, scale: scale, context: context)
+        } else {
+            drawText(item.primary.valueText, role: .stackedValue, x: textX,
+                     baseline: bounds.midY - valueCap / 2,
+                     color: colors.value, scale: scale, context: context)
+        }
+    }
+
+    private func meterBarColor(for item: MenuBarItemRender, level: Double, fallback: NSColor) -> NSColor {
+        guard item.tint == nil else { return fallback }
+        let alpha = fallback.alphaComponent
+        if level >= 0.85 { return NSColor.systemRed.withAlphaComponent(alpha) }
+        if level >= 0.65 { return NSColor.systemOrange.withAlphaComponent(alpha) }
+        return fallback
+    }
+
     private struct ItemColors {
-        /// Graphs and the item's symbol.
+        /// Accent colour for graphs, bars, meter fills, and symbols.
         let mark: NSColor
+        let track: NSColor
         let value: CGColor
         /// The direction arrow bound to a value, dimmed but the value's colour.
         let glyph: CGColor
         let caption: CGColor
-        /// The battery indicator's ink: the fill, the bolt, and the digits wherever they
-        /// fall outside the fill. `mark` normally, and red at a low charge.
-        ///
-        /// There is deliberately no colour here for the digits *inside* the fill. They
-        /// are cleared rather than painted, because the surface behind them is the
-        /// user's wallpaper when the item is idle and the selection colour when it is
-        /// highlighted, and no colour this app can name is right in both.
         let batteryInk: NSColor
     }
 
@@ -648,67 +753,44 @@ public final class MenuBarContentView: NSView {
         let base: NSColor
         let solid: CGColor
         let muted: CGColor
+        let track: NSColor
 
         init(tint: NSColor, isStale: Bool) {
-            // Stale numbers were true once, which is not the same as being true now.
-            // Dimming them matches what the panel does rather than presenting an old
-            // sample as current.
             base = isStale ? tint.withAlphaComponent(Layout.staleAlpha) : tint
             solid = base.cgColor
             muted = base.withAlphaComponent(base.alphaComponent * Layout.captionAlpha).cgColor
+            track = base.withAlphaComponent(base.alphaComponent * Layout.meterTrackAlpha)
         }
 
-        /// The colours one item draws with.
-        ///
-        /// A metric's colour reaches everything the item draws, the caption included.
-        /// The caption is the part that most needs it: "CPU" set at eight points above
-        /// a number is the smallest text on the bar, and its colour is what lets the
-        /// eye find the readout it wants without reading any of the labels. The number
-        /// stays at full strength and the caption sits back at 65% of it, so the pair
-        /// reads as one readout in one colour rather than as two things.
         func colors(for item: MenuBarItemRender) -> ItemColors {
-            guard var override = override(for: item) else {
-                return ItemColors(mark: base, value: solid, glyph: muted, caption: muted,
-                                  batteryInk: batteryInk(for: item, mark: base))
+            if item.isUnavailable {
+                let dim = base.withAlphaComponent(base.alphaComponent * Layout.unavailableAlpha)
+                return ItemColors(mark: dim, track: track, value: dim.cgColor,
+                                  glyph: dim.cgColor, caption: dim.cgColor,
+                                  batteryInk: batteryInk(for: item, mark: dim))
             }
-            // An overridden colour is still subject to the staleness dimming the base
-            // tint carries, so a coloured readout goes quiet with everything else
-            // rather than being the one number that keeps claiming to be current.
-            if base.alphaComponent < 1 {
-                override = override.withAlphaComponent(override.alphaComponent * base.alphaComponent)
+            if var custom = item.tint.map(NSColor.init(themeColor:)) {
+                if base.alphaComponent < 1 {
+                    custom = custom.withAlphaComponent(custom.alphaComponent * base.alphaComponent)
+                }
+                let dimmed = custom.withAlphaComponent(
+                    custom.alphaComponent * Layout.captionAlpha).cgColor
+                return ItemColors(mark: custom, track: track, value: custom.cgColor,
+                                  glyph: dimmed, caption: dimmed,
+                                  batteryInk: batteryInk(for: item, mark: custom))
             }
-            let dimmed = override.withAlphaComponent(
-                override.alphaComponent * Layout.captionAlpha).cgColor
-            return ItemColors(mark: override, value: override.cgColor,
-                              glyph: dimmed, caption: dimmed,
-                              batteryInk: batteryInk(for: item, mark: override))
+            // Semantic identity accent for visual marks (bars, graphs, icons) while keeping
+            // digits crisp in the menu bar's native foreground colour.
+            let semantic = Design.Palette.defaultMetricNSColor(item.source)
+                .withAlphaComponent(base.alphaComponent)
+            return ItemColors(mark: semantic, track: track, value: solid,
+                              glyph: muted, caption: muted,
+                              batteryInk: batteryInk(for: item, mark: base))
         }
 
-        /// Red at a low charge, and the item's own colour the rest of the time.
-        ///
-        /// The one place this view colours itself without being asked, and the exception
-        /// earns itself: red on a battery is not a threshold this app invented, it is
-        /// what macOS turns this exact shape at this exact charge, and a user who has
-        /// read that red for twenty years should not have to learn it again. It reaches
-        /// the digits as well as the fill, because at 8% the fill is a two-point sliver
-        /// and the number is the part that has room to say anything.
         private func batteryInk(for item: MenuBarItemRender, mark: NSColor) -> NSColor {
             guard item.isBatteryLow else { return mark }
             return NSColor.systemRed.withAlphaComponent(mark.alphaComponent)
-        }
-
-        /// Nil whenever the item draws in the bar's own tint, which is the overwhelming
-        /// majority of frames.
-        private func override(for item: MenuBarItemRender) -> NSColor? {
-            if item.isUnavailable {
-                return base.withAlphaComponent(base.alphaComponent * Layout.unavailableAlpha)
-            }
-            // The menu bar is a monochrome surface and stays one by default. A colour
-            // appears here only because the user went and chose one for this metric,
-            // and it does not change afterwards: a readout that turned yellow, then
-            // orange, then red as the number climbed was saying what the number
-            // already said, in the one place on screen with no room to say anything.
-            return item.tint.map(NSColor.init(themeColor:))
         }
     }
 
@@ -1232,6 +1314,9 @@ public final class MenuBarContentView: NSView {
         /// number instead of beside it.
         case stackedValue
         case stackedCaption
+        /// Two-row rate pair (network / disk): compact enough to leave clean vertical breathing room.
+        case pairValue
+        case pairGlyph
         /// One letter to a row beside a bar.
         case sideLabel
         /// The digits inside the battery shell. Always monospaced and always medium,
@@ -1245,6 +1330,8 @@ public final class MenuBarContentView: NSView {
         let caption: NSFont
         let stackedValue: NSFont
         let stackedCaption: NSFont
+        let pairValue: NSFont
+        let pairGlyph: NSFont
         let sideLabel: NSFont
         let batteryValue: NSFont
 
@@ -1258,10 +1345,14 @@ public final class MenuBarContentView: NSView {
             caption = .systemFont(ofSize: Design.MenuBar.captionFontSize, weight: .medium)
             let stacked = Design.MenuBar.stackedValueFontSize
             stackedValue = monospacedDigits
-                ? .monospacedDigitSystemFont(ofSize: stacked, weight: .regular)
-                : .systemFont(ofSize: stacked, weight: .regular)
+                ? .monospacedDigitSystemFont(ofSize: stacked, weight: .medium)
+                : .systemFont(ofSize: stacked, weight: .medium)
             stackedCaption = .systemFont(ofSize: Design.MenuBar.stackedCaptionFontSize,
-                                         weight: .medium)
+                                         weight: .semibold)
+            pairValue = monospacedDigits
+                ? .monospacedDigitSystemFont(ofSize: Layout.pairValueFontSize, weight: .medium)
+                : .systemFont(ofSize: Layout.pairValueFontSize, weight: .medium)
+            pairGlyph = .systemFont(ofSize: Layout.pairGlyphFontSize, weight: .bold)
             sideLabel = .systemFont(ofSize: Design.MenuBar.sideLabelFontSize, weight: .medium)
         }
 
@@ -1271,6 +1362,8 @@ public final class MenuBarContentView: NSView {
             case .caption: return caption
             case .stackedValue: return stackedValue
             case .stackedCaption: return stackedCaption
+            case .pairValue: return pairValue
+            case .pairGlyph: return pairGlyph
             case .sideLabel: return sideLabel
             case .batteryValue: return batteryValue
             }
@@ -1294,7 +1387,7 @@ private extension MenuBarDisplayStyle {
     /// Whether this style draws a formatted number.
     var drawsValue: Bool {
         switch self {
-        case .text, .textAndGraph, .iconAndText, .stackedPair: return true
+        case .meter, .text, .textAndGraph, .iconAndText, .stackedPair: return true
         case .graph, .battery, .statusDot, .bar: return false
         }
     }

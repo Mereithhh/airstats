@@ -16,77 +16,52 @@ struct AppearancePane: View {
     var body: some View {
         Form {
             Section {
-                Picker("Theme", selection: settings.binding(\.general.appearance,
+                Picker("主题外观", selection: settings.binding(\.general.appearance,
                                                             onChange: applyAppearance)) {
                     ForEach(AppearanceMode.allCases, id: \.self) { mode in
                         Text(mode.label).tag(mode)
                     }
                 }
 
-                // Setting nine metrics to the same colour one row at a time is nine
-                // trips through the colour wheel to express one decision — "I want
-                // this app in my colour" — so that decision gets its own control.
-                //
-                // It belongs here rather than at the top of the list below it. This is
-                // the same kind of choice as light-or-dark: one setting that decides
-                // how the whole app looks. Filed among the nine per-metric rows it
-                // read as a tenth metric called "All Metrics", and its reach over the
-                // rows beneath it was something you had to discover by using it.
-                ColorRow(label: "All Metrics",
+                ColorRow(label: "统一配色",
                          symbol: "circle.hexagongrid.fill",
                          current: theme.uniformColor.map(Color.init(themeColor:))
                              ?? Design.Palette.primaryText,
-                         // A row that stands for nine colours has no one colour to
-                         // show until they agree, and drawing `labelColor` there
-                         // claimed the app was set to black.
                          showsSpectrum: theme.uniformColor == nil,
-                         // Any override at all, so this row can clear a set of nine
-                         // different colours and not only nine matching ones.
                          isOverridden: !theme.metrics.isEmpty,
                          status: allMetricsStatus,
-                         defaultTitle: "Use Defaults",
+                         defaultTitle: "恢复默认配色",
                          set: { color in
                              settings.update { $0.theme.setAllColors(color) }
                          })
             } footer: {
-                SettingsFootnote("All Metrics sets every colour below at once. "
-                                 + "Each metric can still be changed on its own.")
+                SettingsFootnote("「统一配色」会一次性覆盖下方所有指标颜色；默认采用各指标专属苹果语义色。")
             }
 
-            // A board rather than nine rows. One colour per metric is a palette, and a
-            // palette is something you look at all at once — as a column it was a
-            // 390pt scroll of near-identical rows that pushed the chart settings off
-            // the pane entirely. Three across, every colour in the app is on screen
-            // together, which is also the only way to see whether they still work as
-            // a set after you have changed one.
             Section {
-                // Equal columns rather than columns sized to their contents: three
-                // widths set by whichever metric has the longest name is three
-                // different distances between a name and its swatch, and the swatch
-                // then reads as belonging to the label on its right.
                 LazyVGrid(columns: Self.columns, alignment: .leading,
                           spacing: Design.Space.xs) {
                     ForEach(CollectorID.allCases, id: \.self) { id in colorChip(id) }
                 }
             } header: {
-                Text("Metric Colours")
+                Text("指标配色")
             }
 
             Section {
-                Picker("Chart style", selection: settings.binding(\.charts.style)) {
+                Picker("图表样式", selection: settings.binding(\.charts.style)) {
                     ForEach(ChartStyle.allCases, id: \.self) { style in
                         Text(style.label).tag(style)
                     }
                 }
-                Picker("Keep history for", selection: settings.binding(\.charts.historyDuration)) {
+                Picker("历史保留时长", selection: settings.binding(\.charts.historyDuration)) {
                     ForEach(ChartSettings.allowedDurations, id: \.self) { duration in
                         Text(SettingsLabels.duration(duration)).tag(duration)
                     }
                 }
-                Toggle("Show a 24-hour history in the panel",
+                Toggle("在下拉面板中显示趋势折线图",
                        isOn: settings.binding(\.panel.showsHistoryChart))
             } header: {
-                Text("Charts")
+                Text("图表")
             }
 
         }
@@ -108,9 +83,9 @@ struct AppearancePane: View {
             Spacer(minLength: Design.Space.s)
             SwatchButton(current: Design.Palette.metric(id),
                          isOverridden: theme.color(for: id) != nil,
-                         defaultTitle: "Use Default",
-                         label: "\(id.label) colour",
-                         value: theme.color(for: id) != nil ? "Custom" : "Default",
+                         defaultTitle: "恢复默认",
+                         label: "\(id.label) 配色",
+                         value: theme.color(for: id) != nil ? "自定义" : "默认",
                          set: { color in
                              settings.update { $0.theme.setColor(color, for: id) }
                          })
@@ -121,7 +96,7 @@ struct AppearancePane: View {
     /// not the only answer here: nine rows can disagree, and calling that "Custom"
     /// would claim the swatch beside it is the colour they are all on.
     private var allMetricsStatus: String? {
-        theme.uniformColor == nil && !theme.metrics.isEmpty ? "Mixed" : nil
+        theme.uniformColor == nil && !theme.metrics.isEmpty ? "混合" : nil
     }
 
     /// The theme is process state rather than a stored value, so the store alone would
@@ -184,7 +159,7 @@ private struct ColorRow: View {
         }
     }
 
-    private var statusText: String? { status ?? (isOverridden ? "Custom" : nil) }
+    private var statusText: String? { status ?? (isOverridden ? "自定义" : nil) }
 }
 
 /// The colour control itself: a swatch of what is drawn now, and a palette on click.

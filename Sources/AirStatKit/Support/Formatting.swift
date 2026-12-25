@@ -244,9 +244,9 @@ public struct MetricFormatter: Sendable {
         let days = total / 86400
         let hours = (total % 86400) / 3600
         let minutes = (total % 3600) / 60
-        if days > 0 { return "\(days)d \(hours)h" }
-        if hours > 0 { return "\(hours)h \(minutes)m" }
-        return "\(minutes)m"
+        if days > 0 { return "\(days)天 \(hours)小时" }
+        if hours > 0 { return "\(hours)小时 \(minutes)分钟" }
+        return "\(minutes)分钟"
     }
 
     public func compactUptime(_ seconds: TimeInterval) -> String {

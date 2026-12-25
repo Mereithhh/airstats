@@ -32,7 +32,7 @@ struct ShortcutsFormSections: View {
                         SettingsCaution(conflict)
                     }
                 } header: {
-                    Text("Conflicts")
+                    Text("快捷键冲突")
                 }
             }
         }

@@ -52,20 +52,23 @@ struct BatteryStyleAvailabilityTests {
     }
 }
 
-@Suite("The shipped menu bar is CPU, temperature, GPU and the battery")
+@Suite("The shipped menu bar is CPU, memory, GPU, network and temperature")
 struct MenuBarDefaultItemsTests {
 
-    @Test("four readouts, in order")
+    @Test("five readouts, in order")
     func defaultsAreInOrder() {
         #expect(MenuBarSettings.defaultItems.map(\.metric)
-                == [.cpuUsage, .cpuTemperature, .gpuUsage, .battery])
+                == [.cpuUsage, .memoryUsage, .gpuUsage, .networkThroughput, .cpuTemperature])
     }
 
-    @Test("the battery ships as the indicator, the rest as captioned numbers")
+    @Test("the shipped items use meter and stackedPair styles")
     func defaultStyles() {
         let items = MenuBarSettings.defaultItems
-        #expect(items.dropLast().allSatisfy { $0.style == .text && $0.showsCaption })
-        #expect(items.last?.style == .battery)
+        #expect(items[0].style == .meter)
+        #expect(items[1].style == .meter)
+        #expect(items[2].style == .meter)
+        #expect(items[3].style == .stackedPair)
+        #expect(items[4].style == .meter)
     }
 
     /// Every default has to survive the clamp, or a fresh install would silently start

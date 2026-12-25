@@ -8,14 +8,14 @@ public enum CollectorID: String, Sendable, Equatable, Hashable, CaseIterable, Co
     public var label: String {
         switch self {
         case .cpu: return "CPU"
-        case .memory: return "Memory"
+        case .memory: return "内存"
         case .gpu: return "GPU"
-        case .network: return "Network"
-        case .disk: return "Disk"
-        case .power: return "Battery"
-        case .thermal: return "Temperature"
-        case .processes: return "Processes"
-        case .system: return "System"
+        case .network: return "网络"
+        case .disk: return "磁盘"
+        case .power: return "电池"
+        case .thermal: return "温度"
+        case .processes: return "进程"
+        case .system: return "系统"
         }
     }
 

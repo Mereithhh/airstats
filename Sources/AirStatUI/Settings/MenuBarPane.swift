@@ -18,33 +18,31 @@ struct MenuBarPane: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Show in the menu bar", isOn: settings.binding(\.menuBar.isVisible))
+                Toggle("在菜单栏显示", isOn: settings.binding(\.menuBar.isVisible))
             }
 
             Section {
                 MenuBarPreviewStrip(model: previewModel, isEmpty: previewModel.items.isEmpty)
                     .listRowInsets(EdgeInsets())
             } header: {
-                Text("Preview")
+                Text("实时预览")
             }
 
             Section {
                 readoutList
                 readoutListControls
             } header: {
-                Text("Readouts")
+                Text("显示项目")
             }
             .disabled(!isVisible)
 
             Section {
-                Toggle("Combine into one menu bar item",
+                Toggle("合并为单个菜单栏项目",
                        isOn: settings.binding(\.menuBar.usesCombinedItem))
             } header: {
-                Text("Layout")
+                Text("布局")
             } footer: {
-                Text("One item keeps the readouts together and in order. Separate items "
-                     + "can be rearranged among your other menu bar icons, and macOS "
-                     + "hides them one at a time when the bar runs out of room.")
+                Text("合并显示可保持所有读数顺序固定、分隔对齐；分开显示则可按住 ⌘ 自由穿插到其他系统图标之间。")
                 .font(.callout)
                 .foregroundStyle(Design.Palette.secondaryText)
             }
@@ -100,7 +98,7 @@ struct MenuBarPane: View {
             RowMenu(title: item.metric.label,
                     width: Self.metricColumn,
                     label: "\(item.metric.label) metric") {
-                Picker("Metric", selection: metricBinding(for: item)) {
+                Picker("指标", selection: metricBinding(for: item)) {
                     ForEach(MenuBarMetric.allCases, id: \.self) { metric in
                         Text(metric.label).tag(metric)
                     }
@@ -152,7 +150,7 @@ struct MenuBarPane: View {
     private func styleMenu(_ item: MenuBarItemConfig) -> some View {
         RowMenu(title: item.style.label,
                 label: "\(item.metric.label) display style") {
-            Picker("Display as", selection: styleBinding(for: item)) {
+            Picker("显示样式", selection: styleBinding(for: item)) {
                 ForEach(item.metric.supportedStyles, id: \.self) { style in
                     Text(style.label).tag(style)
                 }
@@ -182,11 +180,11 @@ struct MenuBarPane: View {
                         // a readout this machine cannot serve may work on the next.
                         Text(availability.note(for: metric) == nil
                              ? metric.label
-                             : "\(metric.label) (unavailable here)")
+                             : "\(metric.label)（当前设备不可用）")
                     }
                 }
             } label: {
-                Label("Add Readout", systemImage: "plus")
+                Label("添加显示项", systemImage: "plus")
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
@@ -202,10 +200,12 @@ struct MenuBarPane: View {
     private func captionToggleTitle(for item: MenuBarItemConfig) -> String {
         if item.style == .bar {
             let label = MenuBarRenderModel.sideCaptionText(for: item.metric) ?? item.metric.label
-            return "Show \"\(label)\" beside the bar"
+            return "在进度条旁显示 \"\(label)\""
         }
-        let label = MenuBarRenderModel.captionText(for: item.metric) ?? item.metric.label
-        return "Show \"\(label)\" above the value"
+        let label = (item.style == .meter
+                     ? MenuBarRenderModel.sideCaptionText(for: item.metric)
+                     : MenuBarRenderModel.captionText(for: item.metric)) ?? item.metric.label
+        return "在数值上方显示 \"\(label)\""
     }
 
     // MARK: Model access

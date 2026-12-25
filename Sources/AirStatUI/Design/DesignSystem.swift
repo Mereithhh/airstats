@@ -36,15 +36,15 @@ public enum Design {
     /// Type scale built from `NSFont` system faces so it tracks the user's Dynamic
     /// Type and accessibility text settings rather than freezing point sizes.
     public enum Text {
-        /// Module headings: "CPU", "Memory".
-        public static let sectionHeader = Font.system(size: 11, weight: .semibold)
-        /// Row labels: "Usage", "Pressure".
+        /// Module headings: "处理器", "内存".
+        public static let sectionHeader = Font.system(size: 12, weight: .semibold)
+        /// Row labels: "负载", "压力".
         public static let label = Font.system(size: 11, weight: .regular)
         /// Row values. Monospaced digits so a column of numbers does not shimmer as
         /// digits change width — the single most visible cheapness tell in a stats app.
         public static let value = Font.system(size: 11, weight: .medium).monospacedDigit()
-        /// The one large number at the top of a module.
-        public static let headline = Font.system(size: 20, weight: .medium).monospacedDigit()
+        /// Restrained, crisp module summary value (iStat Menus / Stats proportion).
+        public static let headline = Font.system(size: 13.5, weight: .semibold).monospacedDigit()
         /// The desktop widget's headline. The panel's 20pt does not fit a 220pt window that
         /// stacks nine of these, but a module whose reading is set at the same size as
         /// its own detail rows has no headline at all: at 11pt a fan speed shouted as
@@ -125,18 +125,52 @@ public enum Design {
         /// `.opacity()` on it is what put the measured track back at 1.19:1.
         public static let track = Color(nsColor: NSColor(name: nil) { appearance in
             appearance.isDark
-                ? NSColor(white: 1, alpha: 0.24)
-                : NSColor(white: 0, alpha: 0.25)
+                ? NSColor(white: 1, alpha: 0.16)
+                : NSColor(white: 0, alpha: 0.14)
         })
+
+        /// Subtle raised card surface inside the glass panel.
+        public static let cardFill = Color(nsColor: NSColor(name: nil) { appearance in
+            appearance.isDark
+                ? NSColor(white: 1, alpha: 0.055)
+                : NSColor(white: 1, alpha: 0.45)
+        })
+
+        /// Hairline rim around each module card.
+        public static let cardBorder = Color(nsColor: NSColor(name: nil) { appearance in
+            appearance.isDark
+                ? NSColor(white: 1, alpha: 0.09)
+                : NSColor(white: 0, alpha: 0.08)
+        })
+
+        /// Subtle accent colour shift under heavy load for bars and core cells.
+        public static func loadTint(for fraction: Double, base: Color) -> Color {
+            if fraction >= 0.85 { return Color(nsColor: .systemRed) }
+            if fraction >= 0.65 { return Color(nsColor: .systemOrange) }
+            return base
+        }
+
+        public static func defaultMetricNSColor(_ id: CollectorID) -> NSColor {
+            switch id {
+            case .cpu: return .systemBlue
+            case .memory: return .systemGreen
+            case .gpu: return .systemPurple
+            case .network: return .systemTeal
+            case .disk: return .systemIndigo
+            case .power: return .systemGreen
+            case .thermal: return .systemOrange
+            case .processes: return .systemGray
+            case .system: return .systemGray
+            }
+        }
     }
 
     // MARK: - Shape
 
     public enum Radius {
-        /// Panel and desktop widget corners. 12 matches the curvature macOS gives menus and
-        /// Control Center popovers at this size.
-        public static let panel: CGFloat = 12
-        public static let card: CGFloat = 8
+        /// Panel and desktop widget corners. 14 matches modern macOS popovers.
+        public static let panel: CGFloat = 14
+        public static let card: CGFloat = 10
         public static let control: CGFloat = 6
         public static let bar: CGFloat = 2.5
     }
@@ -193,7 +227,7 @@ public enum Design {
         /// before any breathing room, which leaves the pair crowding the menu bar's
         /// edges; at these, 12.6pt, which sits comfortably.
         public static let stackedValueFontSize: CGFloat = 10
-        public static let stackedCaptionFontSize: CGFloat = 8
+        public static let stackedCaptionFontSize: CGFloat = 7.5
         /// The letters stacked beside a bar, one to a row. One size below the stacked
         /// caption because three rows of it plus the air between them have to fit a
         /// 22-point item: at 8 the rows touched, and the only room to make was in the
@@ -201,10 +235,10 @@ public enum Design {
         public static let sideLabelFontSize: CGFloat = 7
         /// Vertical gap between the two rows, between their cap-height boxes rather
         /// than their line boxes.
-        public static let stackedRowGap: CGFloat = 1
+        public static let stackedRowGap: CGFloat = 2.5
         public static let graphWidth: CGFloat = 34
-        public static let graphHeight: CGFloat = 11
-        public static let horizontalInset: CGFloat = 3
+        public static let graphHeight: CGFloat = 14
+        public static let horizontalInset: CGFloat = 5
     }
 }
 

@@ -15,21 +15,10 @@ struct DesktopWidgetPane: View {
 
     var body: some View {
         Form {
-            // No header: it would repeat the pane's own name in the source list
-            // beside it, and this row is the pane's subject rather than a section of
-            // it — everything below configures the thing this switch puts on screen.
             Section {
-                Toggle("Show the desktop widget", isOn: settings.binding(\.desktopWidget.isEnabled))
+                Toggle("显示桌面悬浮组件", isOn: settings.binding(\.desktopWidget.isEnabled))
             }
 
-            // The preview and the list that fills it, side by side. Stacked, the
-            // thumbnail was a band across the pane and the modules were somewhere
-            // below it; beside them, reordering one is watching the other.
-            //
-            // Below the switch rather than above it, so a pane opened with the desktop widget
-            // off says it is off before it shows what it would look like. The preview
-            // itself is never disabled: what the desktop widget would be is exactly what
-            // someone deciding whether to switch it on wants to see.
             Section {
                 HStack(alignment: .top, spacing: Design.Space.xl) {
                     if let engine {
@@ -42,42 +31,42 @@ struct DesktopWidgetPane: View {
                     .disabled(!desktopWidget.isEnabled)
                 }
             } header: {
-                Text("Modules")
+                Text("显示模块")
             }
 
             Section {
-                SettingsSlider(title: "Width",
+                SettingsSlider(title: "宽度",
                                value: settings.quantized(\.desktopWidget.width, step: 4),
                                range: 160...480,
                                format: SettingsLabels.points)
-                Toggle("Use compact layout", isOn: settings.binding(\.desktopWidget.isCompact))
-                Toggle("Show a 24-hour history", isOn: settings.binding(\.desktopWidget.showsHistoryChart))
-                SettingsSlider(title: "Opacity",
+                Toggle("使用紧凑布局", isOn: settings.binding(\.desktopWidget.isCompact))
+                Toggle("显示 24 小时历史曲线", isOn: settings.binding(\.desktopWidget.showsHistoryChart))
+                SettingsSlider(title: "不透明度",
                                value: settings.quantized(\.desktopWidget.opacity, step: 0.05),
                                range: 0.2...1,
                                format: SettingsLabels.percent)
-                Toggle("Fade when not in use", isOn: settings.binding(\.desktopWidget.dimsWhenInactive))
+                Toggle("非活跃时自动变淡", isOn: settings.binding(\.desktopWidget.dimsWhenInactive))
                 if desktopWidget.dimsWhenInactive {
-                    SettingsSlider(title: "Faded opacity",
+                    SettingsSlider(title: "变淡后不透明度",
                                    value: settings.quantized(\.desktopWidget.inactiveOpacity, step: 0.05),
                                    range: 0.15...1,
                                    format: SettingsLabels.percent)
                 }
             } header: {
-                Text("Size & Transparency")
+                Text("尺寸与透明度")
             }
             .disabled(!desktopWidget.isEnabled)
 
             Section {
-                Picker("Position", selection: settings.binding(\.desktopWidget.corner)) {
+                Picker("停靠位置", selection: settings.binding(\.desktopWidget.corner)) {
                     ForEach(DesktopWidgetCorner.allCases, id: \.self) { corner in
                         Text(corner.label).tag(corner)
                     }
                 }
                 if desktopWidget.corner == .free {
-                    LabeledContent("Saved position", value: savedPositionText)
+                    LabeledContent("已保存坐标", value: savedPositionText)
                         .foregroundStyle(Design.Palette.secondaryText)
-                    Button("Forget Saved Position") {
+                    Button("清除保存位置") {
                         settings.update {
                             $0.desktopWidget.originX = nil
                             $0.desktopWidget.originY = nil
@@ -86,27 +75,25 @@ struct DesktopWidgetPane: View {
                     .disabled(desktopWidget.originX == nil && desktopWidget.originY == nil)
                 }
             } header: {
-                Text("Position")
+                Text("位置")
             }
             .disabled(!desktopWidget.isEnabled)
 
             Section {
-                Picker("Layer", selection: settings.binding(\.desktopWidget.depth)) {
+                Picker("窗口层级", selection: settings.binding(\.desktopWidget.depth)) {
                     ForEach(DesktopWidgetDepth.allCases, id: \.self) { depth in
                         Text(depth.label).tag(depth)
                     }
                 }
-                Toggle("Click through the desktop widget", isOn: settings.binding(\.desktopWidget.isClickThrough))
-                Toggle("Show on all spaces", isOn: settings.binding(\.desktopWidget.showsOnAllSpaces))
+                Toggle("鼠标点击穿透桌面组件", isOn: settings.binding(\.desktopWidget.isClickThrough))
+                Toggle("在所有桌面空间显示", isOn: settings.binding(\.desktopWidget.showsOnAllSpaces))
             } header: {
-                Text("Behaviour")
+                Text("行为")
             } footer: {
                 Text(desktopWidget.depth.detail)
                     .font(.callout)
                     .foregroundStyle(Design.Palette.secondaryText)
             }
-            // Restore Defaults below stays live: a pane the user has switched off is
-            // still a pane they may want to put back the way it shipped.
             .disabled(!desktopWidget.isEnabled)
 
         }
@@ -166,7 +153,7 @@ struct DesktopWidgetPane: View {
                     }
                 }
             } label: {
-                Label("Add Module", systemImage: "plus")
+                Label("添加模块", systemImage: "plus")
             }
             .menuStyle(.borderlessButton)
             .fixedSize()

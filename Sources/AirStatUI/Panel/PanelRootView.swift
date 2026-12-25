@@ -86,15 +86,16 @@ public struct PanelRootView: View {
                 PanelSeparator()
             }
             ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: Design.Space.s) {
+                    panelHeaderStrip
                     let captionColumnWidth = captionColumnWidth
-                    ForEach(Array(modules.enumerated()), id: \.element) { index, module in
-                        if index > 0 { PanelSeparator(isVisible: separatorNeeded(before: index)) }
+                    ForEach(modules, id: \.self) { module in
                         PanelModuleView(module: module, engine: engine, settings: settings,
                                         layout: layout, captionColumnWidth: captionColumnWidth)
                     }
                 }
-                .padding(.vertical, Design.Space.xs)
+                .padding(.horizontal, Design.Space.m)
+                .padding(.vertical, Design.Space.m)
             }
             .scrollBounceBehavior(.basedOnSize)
             // No indicator, ever.
@@ -137,7 +138,36 @@ public struct PanelRootView: View {
 
     @Environment(\.panelActions) private var actions
 
-    private var modules: [PanelModule] { settings.settings.panel.visibleModules }
+    private var modules: [PanelModule] {
+        settings.settings.panel.visibleModules.filter { module in
+            if module == .battery,
+               let power = engine.power.value,
+               !power.hasBattery && power.accessories.isEmpty {
+                return false
+            }
+            return true
+        }
+    }
+
+    @ViewBuilder
+    private var panelHeaderStrip: some View {
+        if let system = engine.system.value {
+            let formatter = MetricFormatter(settings: settings.settings.general)
+            HStack(spacing: Design.Space.s) {
+                Text(system.chipName.isEmpty ? system.modelName : system.chipName)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Design.Palette.primaryText)
+                    .lineLimit(1)
+                Spacer(minLength: Design.Space.s)
+                Text("已运行 \(formatter.uptime(system.uptime))")
+                    .font(Design.Text.caption.monospacedDigit())
+                    .foregroundStyle(Design.Palette.tertiaryText)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, Design.Space.xs)
+            .padding(.bottom, Design.Space.xxs)
+        }
+    }
 
     private var insight: PanelInsight? {
         PanelInsight.make(snapshot: engine.snapshot,
@@ -214,10 +244,10 @@ struct PanelUpdateRow: View {
     /// A staged update wants a relaunch and nothing else, so the row says so instead
     /// of promising an install it has already done.
     private var headline: String {
-        update.isReadyToInstall ? "AirStats \(update.version) is ready" : "AirStats \(update.version) is available"
+        update.isReadyToInstall ? "AirStats \(update.version) 已就绪" : "发现新版本 AirStats \(update.version)"
     }
 
-    private var action: String { update.isReadyToInstall ? "Restart" : "Install" }
+    private var action: String { update.isReadyToInstall ? "重启更新" : "安装" }
 
     @State private var isHovering = false
 
@@ -321,10 +351,10 @@ struct PanelFooterView: View {
 
     var body: some View {
         HStack(spacing: Design.Space.xs) {
-            PanelFooterButton(title: "Settings…", symbol: "gearshape", action: actions.openSettings)
+            PanelFooterButton(title: "设置…", symbol: "gearshape", action: actions.openSettings)
                 .keyboardShortcut(",", modifiers: .command)
             Spacer(minLength: Design.Space.m)
-            PanelFooterButton(title: "Quit", symbol: "power", action: actions.quit)
+            PanelFooterButton(title: "退出", symbol: "power", action: actions.quit)
                 .keyboardShortcut("q", modifiers: .command)
         }
         .padding(.horizontal, Design.Space.s)

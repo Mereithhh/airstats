@@ -14,100 +14,82 @@ struct GeneralPane: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Open AirStats at login",
+                Toggle("登录时自动启动 AirStats",
                        isOn: settings.binding(\.general.launchAtLogin, onChange: applyLoginItem))
                 if let loginItemError {
                     SettingsCaution(loginItemError)
                 }
-                Toggle("Show icon in the Dock",
+                Toggle("在程序坞中显示图标",
                        isOn: settings.binding(\.general.showsDockIcon, onChange: applyDockIcon))
             } header: {
-                Text("Startup")
+                Text("启动")
             }
 
             Section {
-                Picker("Update interval", selection: settings.binding(\.general.updateInterval)) {
+                Picker("刷新间隔", selection: settings.binding(\.general.updateInterval)) {
                     ForEach(GeneralSettings.allowedIntervals, id: \.self) { interval in
                         Text(SettingsLabels.interval(interval)).tag(interval)
                     }
                 }
-                Toggle("Slow down when the menu bar is hidden",
+                Toggle("菜单栏被遮挡时降低采样频率",
                        isOn: settings.binding(\.general.throttlesWhenOccluded))
-                Toggle("Pause sampling on Low Power Mode",
+                Toggle("低电量模式下暂停采样",
                        isOn: settings.binding(\.general.pausesOnLowPower))
             } header: {
-                Text("Sampling")
+                Text("采样与功耗")
             }
 
             Section {
-                Picker("Temperature", selection: settings.binding(\.general.temperatureUnit)) {
+                Picker("温度单位", selection: settings.binding(\.general.temperatureUnit)) {
                     ForEach(TemperatureUnit.allCases, id: \.self) { unit in
                         Text(unit.label).tag(unit)
                     }
                 }
-                Picker("Network rate", selection: settings.binding(\.general.networkRateUnit)) {
+                Picker("网络速率单位", selection: settings.binding(\.general.networkRateUnit)) {
                     ForEach(NetworkRateUnit.allCases, id: \.self) { unit in
                         Text(unit.label).tag(unit)
                     }
                 }
-                Toggle("Shorten network rates in the menu bar",
+                Toggle("菜单栏使用紧凑网速格式（如 2.4M）",
                        isOn: settings.binding(\.general.shortensNetworkRates))
-                Picker("Storage sizes", selection: settings.binding(\.general.byteUnitStyle)) {
+                Picker("存储容量换算", selection: settings.binding(\.general.byteUnitStyle)) {
                     ForEach(ByteUnitStyle.allCases, id: \.self) { style in
                         Text(style.label).tag(style)
                     }
                 }
-                Toggle("Show the percent sign", isOn: settings.binding(\.general.showsPercentSign))
+                Toggle("显示百分号 (%)", isOn: settings.binding(\.general.showsPercentSign))
             } header: {
-                Text("Units")
+                Text("单位与格式")
             }
 
-            // Every update control in one place. The two automatic-update toggles were
-            // here and the button that performs a check was in About, so answering
-            // "is this up to date, and will it stay that way" meant knowing to look in
-            // two panes and finding no cross-reference in either.
             Section {
-                // The answer to a check is drawn beside the button rather than in
-                // Sparkle's alert. Only an update opens a window, and only when the
-                // user asks to install it, because that window carries the release
-                // notes and the Install button.
                 HStack(spacing: Design.Space.l) {
                     if let pending = updater?.pending {
-                        Button(pending.isReadyToInstall ? "Restart" : "Install…") {
+                        Button(pending.isReadyToInstall ? "重启更新" : "安装更新…") {
                             updater?.installPending()
                         }
-                        .accessibilityHint(pending.isReadyToInstall
-                                           ? "Relaunches AirStats into the new version"
-                                           : "Opens the updater to install it")
                     } else {
-                        Button("Check Now") { updater?.checkQuietly() }
+                        Button("立即检查更新") { updater?.checkQuietly() }
                             .disabled(updater?.canCheck != true)
-                            .accessibilityHint("Asks airstats.app whether a newer version exists")
                     }
                     Spacer()
                     updateStatus
                 }
-                // Stored by Sparkle rather than in the settings file, so this reads and
-                // writes the updater itself. Only the offscreen renderer has none.
-                Toggle("Check for updates automatically", isOn: checksAutomatically)
+                Toggle("自动检查更新", isOn: checksAutomatically)
                     .disabled(updater == nil)
-                // Sparkle offers the same choice the first time it installs something,
-                // and takes the answer as standing. Without this row the only way back
-                // is to wait for another release and refuse it there.
-                Toggle("Install updates automatically", isOn: installsAutomatically)
+                Toggle("自动安装更新", isOn: installsAutomatically)
                     .disabled(updater == nil || !(updater?.checksAutomatically ?? false))
             } header: {
-                Text("Updates")
+                Text("软件更新")
             }
 
             Section {
-                Toggle("Look up my public IP address",
+                Toggle("查询公网 IP 地址",
                        isOn: settings.binding(\.general.fetchesPublicIP))
             } header: {
-                Text("Privacy")
+                Text("隐私")
             } footer: {
-                SettingsFootnote("Left off, the Network module shows your local "
-                                 + "addresses only and AirStats contacts nothing.")
+                SettingsFootnote("关闭时，网络模块仅显示局域网地址，AirStats 不会发起任何外部网络请求。")
             }
         }
         .settingsFormStyle()
@@ -135,24 +117,24 @@ struct GeneralPane: View {
         if updater?.isChecking == true {
             HStack(spacing: Design.Space.s) {
                 ProgressView().controlSize(.small)
-                Text("Checking…")
+                Text("正在检查…")
             }
             .foregroundStyle(.secondary)
         } else if let failure = updater?.lastCheckFailure {
-            Text("Couldn't check")
+            Text("检查失败")
                 .foregroundStyle(.secondary)
                 .help(failure)
                 .accessibilityValue(failure)
         } else if updater?.pending != nil || updater?.lastCheck != nil {
             VStack(alignment: .trailing, spacing: Design.Space.xxs) {
                 if let pending = updater?.pending {
-                    Text(pending.isReadyToInstall ? "AirStats \(pending.version) is ready"
-                                                  : "AirStats \(pending.version) is available")
+                    Text(pending.isReadyToInstall ? "AirStats \(pending.version) 已就绪"
+                                                  : "发现新版本 \(pending.version)")
                 } else {
-                    Text("Up to date")
+                    Text("已是最新版本")
                 }
                 if let checked = updater?.lastCheck {
-                    Text("Checked \(Self.checkedPhrase(checked))")
+                    Text("上次检查：\(Self.checkedPhrase(checked))")
                         .font(.caption)
                         .foregroundStyle(.tertiary)
                 }
@@ -167,7 +149,7 @@ struct GeneralPane: View {
     /// drawn against, and the formatter reads that as "in 0 seconds".
     private static func checkedPhrase(_ checked: Date) -> String {
         let now = Date()
-        guard now.timeIntervalSince(checked) >= 60 else { return "just now" }
+        guard now.timeIntervalSince(checked) >= 60 else { return "刚刚" }
         return relative.localizedString(for: checked, relativeTo: now)
     }
 

@@ -26,13 +26,13 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
 
     public var label: String {
         switch self {
-        case .general: return "General"
-        case .menuBar: return "Menu Bar"
-        case .appearance: return "Appearance"
-        case .desktopWidget: return "Desktop Widget"
-        case .notifications: return "Notifications"
-        case .shortcuts: return "Shortcuts"
-        case .about: return "About"
+        case .general: return "通用"
+        case .menuBar: return "菜单栏"
+        case .appearance: return "外观"
+        case .desktopWidget: return "桌面组件"
+        case .notifications: return "通知"
+        case .shortcuts: return "快捷键"
+        case .about: return "关于"
         }
     }
 
@@ -159,29 +159,27 @@ struct MetricAvailability {
         if let sourceNote = note(for: metric.requiredSource) { return sourceNote }
         switch metric {
         case .cpuFrequency:
-            // No public API reports Apple Silicon core frequency, so this readout
-            // cannot work on any current Mac.
-            return "macOS does not report core frequency on Apple Silicon."
+            return "macOS 在 Apple Silicon 上不提供核心频率接口。"
         case .cpuTemperature:
             guard let thermal = snapshot.thermal.value else { return nil }
             if thermal.cpuCelsius == nil {
-                return thermal.sensorsUnavailableReason ?? "No readable CPU temperature sensor."
+                return thermal.sensorsUnavailableReason ?? "未检测到可读的 CPU 温度传感器。"
             }
         case .fanSpeed:
             if let thermal = snapshot.thermal.value, thermal.fans.isEmpty {
-                return "This Mac has no fans."
+                return "此 Mac 无风扇。"
             }
         case .battery, .batteryTime:
             if let power = snapshot.power.value, power.percentage == nil {
-                return "This Mac has no battery."
+                return "此 Mac 无内置电池。"
             }
         case .systemPower:
             if let power = snapshot.power.value, power.systemWatts == nil {
-                return "This Mac does not report system power draw."
+                return "此 Mac 不支持读取整机功耗。"
             }
         case .gpuUsage:
             if let gpu = snapshot.gpu.value, gpu.primary?.utilization == nil {
-                return "No GPU utilisation source on this Mac."
+                return "此 Mac 无法读取 GPU 利用率。"
             }
         default:
             return nil
@@ -289,7 +287,7 @@ struct UnavailableBadge: View {
     var body: some View {
         HStack(spacing: Design.Space.xs) {
             Image(systemName: "minus.circle")
-            Text("Unavailable")
+            Text("不可用")
         }
         .font(.callout)
         .foregroundStyle(Design.Palette.tertiaryText)
@@ -316,17 +314,17 @@ struct RestoreDefaultsButton: View {
     @State private var isConfirming = false
 
     var body: some View {
-        Button("Restore Defaults") { isConfirming = true }
-            .confirmationDialog("Restore \(title) settings to their defaults?",
+        Button("恢复默认设置") { isConfirming = true }
+            .confirmationDialog("将「\(title)」恢复为默认设置？",
                                 isPresented: $isConfirming) {
-                Button("Restore Defaults", role: .destructive) {
+                Button("恢复默认", role: .destructive) {
                     for section in sections { settings.resetSection(section) }
                 }
-                Button("Cancel", role: .cancel) {}
+                Button("取消", role: .cancel) {}
             } message: {
-                Text("Only \(title) is affected. Other settings are left alone.")
+                Text("仅重置「\(title)」相关设置，不影响其他页面。")
             }
-            .accessibilityHint("Restores \(title) to its default values")
+            .accessibilityHint("恢复 \(title) 的默认设置")
     }
 }
 
@@ -612,18 +610,17 @@ struct RowIconButton: View {
 enum SettingsLabels {
 
     static func interval(_ seconds: TimeInterval) -> String {
-        if seconds < 1 { return "\(Int(seconds * 1000)) ms" }
-        if seconds == 1 { return "1 second" }
-        return "\(Int(seconds)) seconds"
+        if seconds < 1 { return "\(Int(seconds * 1000)) 毫秒" }
+        return "\(Int(seconds)) 秒"
     }
 
     static func duration(_ seconds: TimeInterval) -> String {
-        if seconds <= 0 { return "Immediately" }
-        if seconds < 60 { return "\(Int(seconds)) seconds" }
+        if seconds <= 0 { return "立即" }
+        if seconds < 60 { return "\(Int(seconds)) 秒" }
         let minutes = Int(seconds / 60)
-        if minutes < 60 { return minutes == 1 ? "1 minute" : "\(minutes) minutes" }
+        if minutes < 60 { return "\(minutes) 分钟" }
         let hours = Int(seconds / 3600)
-        return hours == 1 ? "1 hour" : "\(hours) hours"
+        return "\(hours) 小时"
     }
 
     static func points(_ value: Double) -> String { "\(Int(value.rounded())) pt" }
@@ -699,7 +696,7 @@ struct MenuBarPreviewStrip: View {
         HStack(spacing: 0) {
             Spacer(minLength: Design.Space.xl)
             if isEmpty {
-                Text("No readouts are enabled.")
+                Text("未启用任何菜单栏读数。")
                     .font(.callout)
                     .foregroundStyle(Design.Palette.secondaryText)
                     .lineLimit(1)

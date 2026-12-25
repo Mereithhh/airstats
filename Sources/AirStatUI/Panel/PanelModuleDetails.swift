@@ -69,14 +69,50 @@ extension PanelModuleView {
 
     private var cpuDetail: some View {
         section(engine.cpu) { cpu in
-            VStack(alignment: .leading, spacing: Design.Space.xs) {
+            VStack(alignment: .leading, spacing: Design.Space.m) {
+                cpuBreakdownBar(cpu)
                 coreClusters(cpu)
                 PanelDetailGrid(entries: [
-                    PanelDetailEntry("Load", loadAverage(cpu.loadAverage)),
-                    PanelDetailEntry("Threads", formatter.count(cpu.threadCount)),
+                    PanelDetailEntry("系统负载", loadAverage(cpu.loadAverage)),
+                    PanelDetailEntry("线程数", formatter.count(cpu.threadCount)),
                 ])
                 history()
             }
+        }
+    }
+
+    private func cpuBreakdownBar(_ cpu: CPUSnapshot) -> some View {
+        let userFrac = max(0, min(1, cpu.total.user + cpu.total.nice))
+        let sysFrac = max(0, min(1 - userFrac, cpu.total.system))
+        let idleFrac = max(0, 1 - userFrac - sysFrac)
+        let segments = [
+            CompositionSegment(id: "user", label: "用户", value: userFrac, tint: Color(nsColor: .systemBlue)),
+            CompositionSegment(id: "system", label: "系统", value: sysFrac, tint: Color(nsColor: .systemOrange)),
+            CompositionSegment(id: "idle", label: "空闲", value: idleFrac, tint: Design.Palette.track, isRemainder: true),
+        ]
+        return VStack(alignment: .leading, spacing: Design.Space.xs) {
+            StackedCompositionBar(segments, format: .fraction, title: "CPU 占比",
+                                  barHeight: 5, showsLegend: false)
+            HStack(spacing: Design.Space.l) {
+                cpuLegendDot(color: Color(nsColor: .systemBlue), title: "用户", value: formatter.percent(userFrac))
+                cpuLegendDot(color: Color(nsColor: .systemOrange), title: "系统", value: formatter.percent(sysFrac))
+                Spacer(minLength: 0)
+                Text("空闲 \(formatter.percent(idleFrac))")
+                    .font(Design.Text.caption.monospacedDigit())
+                    .foregroundStyle(Design.Palette.tertiaryText)
+            }
+        }
+    }
+
+    private func cpuLegendDot(color: Color, title: String, value: String) -> some View {
+        HStack(spacing: Design.Space.xs) {
+            Circle().fill(color).frame(width: 6, height: 6)
+            Text(title)
+                .font(Design.Text.caption)
+                .foregroundStyle(Design.Palette.secondaryText)
+            Text(value)
+                .font(Design.Text.caption.weight(.medium).monospacedDigit())
+                .foregroundStyle(Design.Palette.primaryText)
         }
     }
 
@@ -86,17 +122,33 @@ extension PanelModuleView {
         let performance = cores(cpu, of: .performance)
         if efficiency.isEmpty || performance.isEmpty {
             if !cpu.perCore.isEmpty {
-                PanelCoreRow(label: "\(cpu.perCore.count) cores", loads: cpu.perCore,
-                             busy: cpu.total.busy, tint: tint,
-                             slotWidth: PanelCoreRow.slotWidth(sharedAcross: cpu.perCore.count))
+                PanelCoreClusterSection(
+                    title: "全部核心",
+                    badge: "\(cpu.perCore.count) 核",
+                    prefix: "C",
+                    loads: cpu.perCore,
+                    busy: cpu.total.busy,
+                    tint: tint
+                )
             }
         } else {
-            let slot = PanelCoreRow.slotWidth(sharedAcross: max(efficiency.count, performance.count))
-            VStack(alignment: .leading, spacing: Design.Space.xs) {
-                PanelCoreRow(label: "\(efficiency.count) E-cores", loads: efficiency,
-                             busy: cpu.efficiencyBusy, tint: tint, slotWidth: slot)
-                PanelCoreRow(label: "\(performance.count) P-cores", loads: performance,
-                             busy: cpu.performanceBusy, tint: tint, slotWidth: slot)
+            VStack(alignment: .leading, spacing: Design.Space.m) {
+                PanelCoreClusterSection(
+                    title: "性能核 (P-Cores)",
+                    badge: "\(performance.count) 核",
+                    prefix: "P",
+                    loads: performance,
+                    busy: cpu.performanceBusy,
+                    tint: tint
+                )
+                PanelCoreClusterSection(
+                    title: "能效核 (E-Cores)",
+                    badge: "\(efficiency.count) 核",
+                    prefix: "E",
+                    loads: efficiency,
+                    busy: cpu.efficiencyBusy,
+                    tint: Color(nsColor: .systemTeal)
+                )
             }
         }
     }
@@ -118,19 +170,19 @@ extension PanelModuleView {
 
     private var memoryDetail: some View {
         section(engine.memory) { memory in
-            let segments = Self.readableSegments(CompositionSegment.memory(memory))
-            VStack(alignment: .leading, spacing: Design.Space.xs) {
+            let segments = CompositionSegment.memory(memory)
+            VStack(alignment: .leading, spacing: Design.Space.s) {
                 StackedCompositionBar(segments, format: .memoryBytes,
-                                      title: "Memory composition",
-                                      barHeight: Design.Space.s, showsLegend: false)
+                                      title: "内存分布",
+                                      barHeight: 6, showsLegend: false)
                 PanelSegmentLegend(segments: segments, format: .memoryBytes)
-                PanelBarRow(label: "Pressure",
+                PanelBarRow(label: "内存压力",
                             value: "\(memory.memoryPressure.label) · \(formatter.percent(memory.pressureFraction))",
                             fraction: memory.pressureFraction,
-                            tint: PanelModuleView.barTint)
+                            tint: Design.Palette.loadTint(for: memory.pressureFraction, base: tint))
                 PanelDetailGrid(entries: [
-                    PanelDetailEntry("Swap", formatter.memory(memory.swapUsedBytes)),
-                    PanelDetailEntry("Total", formatter.memory(memory.totalBytes)),
+                    PanelDetailEntry("交换内存", formatter.memory(memory.swapUsedBytes)),
+                    PanelDetailEntry("物理内存", formatter.memory(memory.totalBytes)),
                 ])
                 memoryProcesses
                 history()
@@ -138,50 +190,22 @@ extension PanelModuleView {
         }
     }
 
-    /// The biggest memory users, ranked here rather than in the Top Processes module
-    /// because that list answers "what is busy" and this one answers "where did the
-    /// memory go", and a user with 2 GB free is asking the second question.
     @ViewBuilder
     private var memoryProcesses: some View {
         if let processes = engine.processes.value {
             let ranked = processes.processes
                 .sorted { $0.memoryBytes > $1.memoryBytes }
                 .prefix(PanelSettings.processRowCount)
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Top processes")
-                    .font(Design.Text.label)
-                    .foregroundStyle(Design.Palette.secondaryText)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("内存占用排行")
+                    .font(Design.Text.caption.weight(.medium))
+                    .foregroundStyle(Design.Palette.tertiaryText)
                     .padding(.bottom, Design.Space.xxs)
                 ForEach(Array(ranked)) { process in
                     processRow(process, value: formatter.memory(process.memoryBytes))
                 }
             }
-            .padding(.top, Design.Space.s)
-        }
-    }
-
-    /// Composition shades, re-tinted so every segment can actually be read.
-    ///
-    /// Measured against a light panel: `systemGreen` itself is 1.97:1, so the metric
-    /// hue cannot carry a segment no matter how the segments are ordered, and
-    /// `ChartPalette.composition` ramps down to 28% opacity, which is fainter still.
-    /// Apple's system hues are all in that range in light mode, so "use distinct hues"
-    /// cannot meet a 3:1 bar either. Four compressed steps of the label colour can:
-    /// they land at 13.7, 8.9, 5.8 and 3.9:1, roughly 30 RGB apart from each other, and
-    /// the palest still reads against the track.
-    private static let compositionShades: [Double] = [1.0, 0.85, 0.70, 0.55]
-
-    private static func readableSegments(_ segments: [CompositionSegment]) -> [CompositionSegment] {
-        var index = 0
-        return segments.map { segment in
-            guard !segment.isRemainder else { return segment }
-            defer { index += 1 }
-            let shade = compositionShades[min(index, compositionShades.count - 1)]
-            return CompositionSegment(id: segment.id, label: segment.label,
-                                      shortLabel: segment.shortLabel,
-                                      value: segment.value,
-                                      tint: Design.Palette.primaryText.opacity(shade),
-                                      isRemainder: false)
+            .padding(.top, Design.Space.xs)
         }
     }
 
@@ -193,7 +217,7 @@ extension PanelModuleView {
                 VStack(alignment: .leading, spacing: Design.Space.xs) {
                     if let used = device.vramUsedBytes, let total = device.vramTotalBytes, total > 0 {
                         PanelBarRow(label: device.memoryLabel,
-                                    value: "\(formatter.memory(used)) of \(formatter.memory(total))",
+                                    value: "\(formatter.memory(used)) / \(formatter.memory(total))",
                                     fraction: Double(used) / Double(total),
                                     tint: tint)
                     }
@@ -202,20 +226,18 @@ extension PanelModuleView {
                     history(available: device.utilization != nil)
                 }
             } else {
-                UnavailableNote(.failed("No graphics device reported"))
+                UnavailableNote(.failed("未检测到显卡设备"))
             }
         }
     }
 
-    /// The device is named in the header, so the detail carries only what the header
-    /// cannot: the split between renderer and tiler, where the driver reports it.
     private func gpuEntries(_ device: GPUDevice) -> [PanelDetailEntry] {
         var entries: [PanelDetailEntry] = []
         if let renderer = device.rendererUtilization {
-            entries.append(PanelDetailEntry("Renderer", formatter.percent(renderer)))
+            entries.append(PanelDetailEntry("渲染器", formatter.percent(renderer)))
         }
         if let tiler = device.tilerUtilization {
-            entries.append(PanelDetailEntry("Tiler", formatter.percent(tiler)))
+            entries.append(PanelDetailEntry("平铺器", formatter.percent(tiler)))
         }
         return entries
     }
@@ -227,16 +249,10 @@ extension PanelModuleView {
             VStack(alignment: .leading, spacing: Design.Space.xs) {
                 PanelDetailGrid(entries: networkEntries(network))
                 if let publicIP = publicIPValue(network.publicIP) {
-                    // Full width rather than a grid cell, the way the battery's adapter
-                    // row is: a grid cell is half of 340pt and truncated "203.0.113…"
-                    // after the label, and an IPv6 answer is three times longer again.
-                    ReadoutRow("Public IP", publicIP)
+                    ReadoutRow("公网 IP", publicIP)
                 }
                 if let wifi = network.wifi, let quality = wifi.signalQuality {
-                    // The network's name labels its own signal bar; a row that said
-                    // "Signal" and a row that said "Network" would be two lines
-                    // saying one thing.
-                    PanelBarRow(label: wifi.ssid ?? "Signal", value: signalValue(wifi),
+                    PanelBarRow(label: wifi.ssid ?? "信号", value: signalValue(wifi),
                                 fraction: quality, tint: tint)
                 }
                 history()
@@ -246,28 +262,21 @@ extension PanelModuleView {
 
     private func networkEntries(_ network: NetworkSnapshot) -> [PanelDetailEntry] {
         var entries = [
-            PanelDetailEntry("Upload", formatter.networkRate(network.uploadBytesPerSecond)),
+            PanelDetailEntry("上传速率", formatter.networkRate(network.uploadBytesPerSecond)),
         ]
         if let ip = network.localIPv4 {
-            entries.append(PanelDetailEntry("Local IP", ip))
+            entries.append(PanelDetailEntry("局域网 IP", ip))
         } else if let name = network.primaryInterfaceName {
-            entries.append(PanelDetailEntry("Interface", name))
+            entries.append(PanelDetailEntry("网络接口", name))
         }
         return entries
     }
 
-    /// What the public IP row says, or nil when there should be no row at all.
-    ///
-    /// The fetcher reports `.unsupported` while the toggle is off, and that is the one
-    /// state with no row: a permanently empty field would read as a lookup that keeps
-    /// failing rather than a feature nobody asked for. The fetcher's failure text is a
-    /// sentence and this line holds a value, so the row says only which of the three
-    /// things is true: an address, a lookup in flight, or one that did not answer.
     private func publicIPValue(_ state: MetricState<String>) -> String? {
         switch state {
         case .value(let address): return address
         case .failure(.unsupported): return nil
-        case .failure(.pending): return "Looking up…"
+        case .failure(.pending): return "查询中…"
         case .failure: return MetricFormatter.unavailable
         }
     }
@@ -291,8 +300,8 @@ extension PanelModuleView {
                     volumeRow(volume)
                 }
                 PanelDetailGrid(entries: [
-                    PanelDetailEntry("Read", formatter.diskRate(disk.readBytesPerSecond)),
-                    PanelDetailEntry("Write", formatter.diskRate(disk.writeBytesPerSecond)),
+                    PanelDetailEntry("读取", formatter.diskRate(disk.readBytesPerSecond)),
+                    PanelDetailEntry("写入", formatter.diskRate(disk.writeBytesPerSecond)),
                 ])
                 history()
             }
@@ -326,12 +335,12 @@ extension PanelModuleView {
                         .foregroundStyle(Design.Palette.tertiaryText)
                 }
                 Spacer(minLength: Design.Space.m)
-                Text("\(formatter.storage(occupied)) of \(formatter.storage(volume.totalBytes))")
+                Text("\(formatter.storage(occupied)) / \(formatter.storage(volume.totalBytes))")
                     .font(Design.Text.caption.monospacedDigit())
                     .foregroundStyle(Design.Palette.secondaryText)
                     .lineLimit(1)
             }
-            CapacityBar(fraction: 1 - remaining, tint: PanelModuleView.barTint)
+            CapacityBar(fraction: 1 - remaining, tint: tint)
         }
         .accessibilityElement(children: .combine)
     }
@@ -342,10 +351,10 @@ extension PanelModuleView {
         section(engine.power) { power in
             VStack(alignment: .leading, spacing: Design.Space.xs) {
                 if power.hasBattery, let percentage = power.percentage {
-                    CapacityBar(fraction: percentage / 100, tint: PanelModuleView.barTint)
+                    CapacityBar(fraction: percentage / 100, tint: tint)
                 }
                 if let adapter = adapterSummary(power) {
-                    ReadoutRow("Adapter", adapter)
+                    ReadoutRow("电源适配器", adapter)
                 }
                 let entries = powerEntries(power)
                 if !entries.isEmpty { PanelDetailGrid(entries: entries) }
@@ -374,7 +383,7 @@ extension PanelModuleView {
                     .foregroundStyle(Design.Palette.secondaryText)
                     .lineLimit(1)
             }
-            CapacityBar(fraction: accessory.percent / 100, tint: PanelModuleView.barTint)
+            CapacityBar(fraction: accessory.percent / 100, tint: tint)
         }
         .accessibilityElement(children: .combine)
     }
@@ -386,7 +395,7 @@ extension PanelModuleView {
 
         guard !accessory.parts.isEmpty else {
             let charge = formatter.percentValue(accessory.percent)
-            return accessory.isCharging ? "\(charge) · charging" : charge
+            return accessory.isCharging ? "\(charge) · 充电中" : charge
         }
         return accessory.parts.map { part in
             let label: String
@@ -414,23 +423,23 @@ extension PanelModuleView {
         guard power.hasBattery else { return [] }
         var entries: [PanelDetailEntry] = []
         if power.isCharging, let toFull = power.timeToFull {
-            entries.append(PanelDetailEntry("Full in", formatter.duration(toFull)))
+            entries.append(PanelDetailEntry("充满还需", formatter.duration(toFull)))
         } else if let toEmpty = power.timeToEmpty {
-            entries.append(PanelDetailEntry("Time left", formatter.duration(toEmpty)))
+            entries.append(PanelDetailEntry("剩余时间", formatter.duration(toEmpty)))
         } else if power.isFullyCharged {
-            entries.append(PanelDetailEntry("State", "Charged"))
+            entries.append(PanelDetailEntry("状态", "已充满"))
         }
         if let health = power.healthPercent {
-            entries.append(PanelDetailEntry("Health", formatter.percentValue(health)))
+            entries.append(PanelDetailEntry("健康度", formatter.percentValue(health)))
         }
         if let cycles = power.cycleCount {
-            entries.append(PanelDetailEntry("Cycles", formatter.count(cycles)))
+            entries.append(PanelDetailEntry("循环次数", formatter.count(cycles)))
         }
         if let condition = power.condition {
-            entries.append(PanelDetailEntry("Condition", condition))
+            entries.append(PanelDetailEntry("电池状态", condition))
         }
         if power.isLowPowerMode {
-            entries.append(PanelDetailEntry("Low Power", "On"))
+            entries.append(PanelDetailEntry("低电量模式", "开启"))
         }
         return entries
     }
@@ -450,9 +459,9 @@ extension PanelModuleView {
     }
 
     private func thermalEntries(_ thermal: ThermalSnapshot) -> [PanelDetailEntry] {
-        var entries = [PanelDetailEntry("Pressure", thermal.pressure.label)]
+        var entries = [PanelDetailEntry("热压力", thermal.pressure.label)]
         if let gpu = thermal.gpuCelsius {
-            entries.append(PanelDetailEntry("GPU", formatter.temperature(gpu)))
+            entries.append(PanelDetailEntry("GPU 温度", formatter.temperature(gpu)))
         }
         // Fans are read out rather than gauged: a stopped fan is a normal state on a
         // Mac that is not working hard, and an empty dial next to a healthy machine
@@ -472,11 +481,11 @@ extension PanelModuleView {
                     selection: Binding(get: { sortKey },
                                        set: { key in settings.update { $0.panel.processSort = key } }),
                     options: PanelSettings.processSortOptions.map { ($0, $0.label) },
-                    accessibilityLabel: "Sort by")
+                    accessibilityLabel: "排序方式")
                     .padding(.bottom, Design.Space.xs)
                 let ranked = topProcesses(processes)
                 if ranked.isEmpty {
-                    Text(sortKey == .diskIO ? "No disk activity" : "No power readings yet")
+                    Text(sortKey == .diskIO ? "当前无磁盘读写活动" : "暂无进程能耗读数")
                         .font(Design.Text.body)
                         .foregroundStyle(Design.Palette.secondaryText)
                 } else {
@@ -575,9 +584,9 @@ extension PanelModuleView {
     private var systemDetail: some View {
         section(engine.system) { system in
             VStack(alignment: .leading, spacing: Design.Space.xxs) {
-                PanelCopyRow("Model", system.modelName)
+                PanelCopyRow("机型", system.modelName)
                 HStack(spacing: Design.Space.xl) {
-                    PanelCopyRow("Chip", system.chipName)
+                    PanelCopyRow("芯片", system.chipName)
                     PanelCopyRow(system.osName, system.osVersion)
                 }
             }

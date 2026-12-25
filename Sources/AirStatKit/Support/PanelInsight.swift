@@ -46,24 +46,24 @@ public struct PanelInsight: Sendable, Equatable {
 
         func busiestSuffix() -> String {
             guard let busiest, busiest.cpuPercent >= 1 else { return "" }
-            return ", \(busiest.name) \(formatter.unclampedPercent(busiest.cpuPercent, decimals: 0))"
+            return "，\(busiest.name) \(formatter.unclampedPercent(busiest.cpuPercent, decimals: 0))"
         }
 
         if let thermal = snapshot.thermal.value, thermal.pressure >= .serious {
-            let heat = thermal.cpuCelsius.map { " at \(formatter.temperature($0))" } ?? ""
-            return PanelInsight(kind: .thermal, text: "Running hot\(heat)" + busiestSuffix())
+            let heat = thermal.cpuCelsius.map { " \(formatter.temperature($0))" } ?? ""
+            return PanelInsight(kind: .thermal, text: "设备温度偏高\(heat)" + busiestSuffix())
         }
 
         if let memory = snapshot.memory.value, memory.memoryPressure >= .warning {
-            var text = "Memory pressure \(formatter.percent(memory.pressureFraction))"
-            if let biggest { text += ", \(biggest.name) \(formatter.memory(biggest.memoryBytes))" }
+            var text = "内存压力 \(formatter.percent(memory.pressureFraction))"
+            if let biggest { text += "，\(biggest.name) \(formatter.memory(biggest.memoryBytes))" }
             return PanelInsight(kind: .memory, text: text)
         }
 
         if let power = snapshot.power.value, power.hasBattery, !power.isPluggedIn,
            let percentage = power.percentage, percentage <= batteryThreshold {
-            var text = "Battery \(formatter.percentValue(percentage))"
-            if let left = power.timeToEmpty, left > 0 { text += ", \(formatter.duration(left)) left" }
+            var text = "电量偏低 \(formatter.percentValue(percentage))"
+            if let left = power.timeToEmpty, left > 0 { text += "，剩余 \(formatter.duration(left))" }
             return PanelInsight(kind: .battery, text: text)
         }
 
@@ -71,14 +71,14 @@ public struct PanelInsight: Sendable, Equatable {
         if window.count == cpuWindow {
             let average = Double(window.reduce(0, +)) / Double(window.count)
             if average >= cpuThreshold {
-                return PanelInsight(kind: .cpu, text: "CPU \(formatter.percent(average))" + busiestSuffix())
+                return PanelInsight(kind: .cpu, text: "CPU 高负载 \(formatter.percent(average))" + busiestSuffix())
             }
         }
 
         if let root = snapshot.disk.value?.rootVolume, root.totalBytes > 0,
            Double(root.availableBytes) / Double(root.totalBytes) < diskFreeThreshold {
             return PanelInsight(kind: .disk,
-                                text: "Disk almost full, \(formatter.storage(root.availableBytes)) free")
+                                text: "磁盘空间紧张，仅剩 \(formatter.storage(root.availableBytes))")
         }
 
         return nil

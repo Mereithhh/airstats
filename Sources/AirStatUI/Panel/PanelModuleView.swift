@@ -7,16 +7,13 @@ import AirStatKit
 /// Everything below the header is detail the user reads second; this is what they
 /// read first, so each module contributes exactly one of them.
 struct PanelSummary {
-    /// Whether the primary reads as a measurement or as a state. A state ("Nominal",
-    /// "AC") set at headline size looks like a mistake, so it drops to value size.
     enum Emphasis { case measurement, state }
 
     var value: String?
     var caption: String?
-    /// Replaces the module's own glyph. A full battery icon on a Mac that has no
-    /// battery states something untrue before the reader gets to the words.
     var icon: String?
     var symbol: String?
+    var fraction: Double?
     var emphasis: Emphasis = .measurement
 }
 
@@ -50,42 +47,55 @@ struct PanelModuleView: View {
         return !collapsed.contains(module)
     }
 
-    /// What the panel fills its bars and core cells with.
-    ///
-    /// The label colour, not `Palette.metric`. Nine modules each in their own hue is
-    /// nine colours competing in a 340pt window, and the bar is the content here —
-    /// nothing sits on top of it — so it takes the colour text takes.
-    static let barTint = Design.Palette.primaryText
+    static let barTint = Design.Palette.metric(.cpu)
 
-    var tint: Color { Self.barTint }
+    var tint: Color { Design.Palette.metric(module.requiredSource) }
 
-    /// The history chart stays a step quieter than the bars: a stroked line reads at
-    /// secondary weight where a filled bar does not.
-    var chartTint: Color { Design.Palette.secondaryText }
+    var chartTint: Color { tint }
 
-    /// The low-to-high band of the history chart, under its mean line. Fainter than
-    /// a bar's fill: it is context for the line, not a reading of its own.
-    var bandTint: Color { Design.Palette.primaryText.opacity(0.10) }
+    var bandTint: Color { tint.opacity(0.16) }
 
-    /// A module glyph is a thin shape beside a heading it does not compete with, so it
-    /// sits at secondary weight — nine icons at full strength is a wall.
-    private var iconColor: Color { Design.Palette.secondaryText }
+    private var iconColor: Color { tint }
 
     /// Reserved width for the process list's value column, sized for the widest
     /// reading it can hold ("412.6%", "4.3 GB") so the column never reflows as
     /// processes come and go.
-    static let processValueWidth: CGFloat = 52
+    static let processValueWidth: CGFloat = 56
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
-            detail
-                .padding(.horizontal, Design.Space.panelInset)
-                .padding(.top, Design.Space.xxs)
+            if isExpanded || detailShowsFailure {
+                detail
+                    .padding(.horizontal, Design.Space.l)
+                    .padding(.top, Design.Space.xs)
+                    .padding(.bottom, Design.Space.m)
+            }
         }
-        .padding(.vertical, Design.Space.xxs)
+        .background(
+            RoundedRectangle(cornerRadius: Design.Radius.card, style: .continuous)
+                .fill(Design.Palette.cardFill)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: Design.Radius.card, style: .continuous)
+                .strokeBorder(Design.Palette.cardBorder, lineWidth: Design.Space.hairline)
+        )
         .environment(\.metricFormatter, formatter)
         .environment(\.isDisclosureInProgress, layout?.isDisclosureTransitionActive == true)
+    }
+
+    private var detailShowsFailure: Bool {
+        switch module {
+        case .cpu: return engine.cpu.failure != nil
+        case .memory: return engine.memory.failure != nil
+        case .gpu: return engine.gpu.failure != nil
+        case .network: return engine.network.failure != nil
+        case .disk: return engine.disk.failure != nil
+        case .battery: return engine.power.failure != nil
+        case .thermal: return engine.thermal.failure != nil
+        case .processes: return engine.processes.failure != nil
+        case .system: return engine.system.failure != nil
+        }
     }
 
     // MARK: Header
@@ -93,28 +103,46 @@ struct PanelModuleView: View {
     private var header: some View {
         Button(action: toggleCollapsed) {
             HStack(spacing: Design.Space.m) {
-                Image(systemName: "chevron.right")
-                    .font(Design.Text.micro.weight(.semibold))
-                    .foregroundStyle(Design.Palette.tertiaryText)
-                    .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                    .frame(width: Design.Space.m)
-                Image(systemName: summary.icon ?? module.symbolName)
-                    .font(Design.Text.sectionHeader)
-                    .foregroundStyle(iconColor)
-                    .frame(width: Design.Space.xl)
+                ZStack {
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(iconColor.opacity(0.16))
+                    Image(systemName: summary.icon ?? module.symbolName)
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(iconColor)
+                }
+                .frame(width: 21, height: 21)
+
                 Text(module.label)
                     .font(Design.Text.sectionHeader)
-                    .foregroundStyle(Design.Palette.secondaryText)
+                    .foregroundStyle(Design.Palette.primaryText)
                     .lineLimit(1)
+
                 Spacer(minLength: Design.Space.s)
+
+                if !isExpanded, let fraction = summary.fraction {
+                    let barColor: Color = {
+                        if module == .battery {
+                            if fraction <= 0.20 { return Color(nsColor: .systemRed) }
+                            if fraction <= 0.30 { return Color(nsColor: .systemOrange) }
+                            return tint
+                        }
+                        return Design.Palette.loadTint(for: fraction, base: tint)
+                    }()
+                    CapacityBar(fraction: fraction, tint: barColor, height: 4)
+                        .frame(width: 44)
+                }
+
                 headlineValue
-                    // The number outranks the gap in front of it: without this the
-                    // `HStack` splits any shortfall between the `Spacer` and the value,
-                    // so "7.4 GB" could render as "7.4…" with slack sitting unused to
-                    // its left.
                     .layoutPriority(1)
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(Design.Palette.tertiaryText)
+                    .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                    .frame(width: 10)
             }
-            .padding(.horizontal, Design.Space.panelInset)
+            .padding(.horizontal, Design.Space.l)
+            .padding(.vertical, 7)
             .contentShape(Rectangle())
             .background(hoverHighlight)
         }
@@ -126,18 +154,14 @@ struct PanelModuleView: View {
         }
         .accessibilityLabel(module.label)
         .accessibilityValue(summary.value ?? "")
-        .accessibilityHint(isExpanded ? "Collapse" : "Expand")
+        .accessibilityHint(isExpanded ? "收起" : "展开")
     }
 
     @ViewBuilder
     private var hoverHighlight: some View {
-        RoundedRectangle(cornerRadius: Design.Radius.control, style: .continuous)
-            // Rows move under a stationary pointer during disclosure. Hiding the
-            // highlight while they travel prevents it flashing from one row to the
-            // next; onHover still tracks the final row underneath for the next frame.
+        RoundedRectangle(cornerRadius: Design.Radius.card, style: .continuous)
             .fill(isHovering && layout?.isDisclosureTransitionActive != true
-                  ? Design.Palette.track : .clear)
-            .padding(.horizontal, Design.Space.s)
+                  ? Design.Palette.track.opacity(0.5) : .clear)
     }
 
     @ViewBuilder
@@ -147,28 +171,18 @@ struct PanelModuleView: View {
                 if let symbol = summary.symbol {
                     Image(systemName: symbol)
                         .font(Design.Text.caption.weight(.semibold))
-                        .foregroundStyle(Design.Palette.secondaryText)
+                        .foregroundStyle(tint)
                 }
                 Text(value)
                     .font(summary.emphasis == .measurement ? Design.Text.headline : Design.Text.value)
                     .foregroundStyle(Design.Palette.primaryText)
                     .lineLimit(1)
                     .contentTransition(.numericText())
-                // The qualifier sits in a shared column so it cannot push the number.
-                //
-                // Inline, a caption shifted its value left by its own width, so across the
-                // collapsed list the numbers ended at x = 254, 282, 285, 300, 323, 324 —
-                // a 70pt ragged spread that made the column impossible to scan even though
-                // the right edge looked tidy. Every row takes the slot whether or not it
-                // has a caption, which puts every number's right edge on the same line.
-                // When no row has one there is no column at all.
-                if captionColumnWidth > 0 {
-                    Text(summary.caption ?? "")
+                if let caption = summary.caption {
+                    Text(caption)
                         .font(Design.Text.caption)
                         .foregroundStyle(Design.Palette.tertiaryText)
                         .lineLimit(1)
-                        .frame(width: captionColumnWidth, alignment: .leading)
-                        .accessibilityHidden(summary.caption == nil)
                 }
             }
         }
@@ -202,54 +216,56 @@ extension PanelSummary {
         switch module {
         case .cpu:
             guard let cpu = engine.cpu.value else { return PanelSummary() }
-            return PanelSummary(value: formatter.percent(cpu.total.busy))
+            return PanelSummary(value: formatter.percent(cpu.total.busy),
+                                fraction: cpu.total.busy)
         case .memory:
             guard let memory = engine.memory.value else { return PanelSummary() }
             return PanelSummary(value: formatter.memory(memory.usedBytes),
-                                caption: "used")
+                                caption: "/ \(formatter.memory(memory.totalBytes))",
+                                fraction: memory.usedFraction)
         case .gpu:
             guard let gpu = engine.gpu.value, let device = gpu.primary else { return PanelSummary() }
             guard let utilization = device.utilization else {
                 return PanelSummary(value: device.name, emphasis: .state)
             }
             return PanelSummary(value: formatter.percent(utilization),
-                                // Device identity belongs in the expanded detail: it is
-                                // the only caption long enough to break the column.
-                                caption: nil)
+                                caption: nil,
+                                fraction: utilization)
         case .network:
             guard let network = engine.network.value else { return PanelSummary() }
-            // The Wi-Fi row below already names the connection; the caption is only
-            // needed when there is no signal row to carry it.
-            return PanelSummary(value: formatter.networkRate(network.downloadBytesPerSecond),
-                                caption: network.wifi == nil ? network.connectionType.label : nil,
-                                symbol: "arrow.down")
+            return PanelSummary(value: "↓ \(formatter.networkRate(network.downloadBytesPerSecond))",
+                                caption: "↑ \(formatter.networkRate(network.uploadBytesPerSecond))")
         case .disk:
             guard let disk = engine.disk.value, let root = disk.rootVolume else { return PanelSummary() }
             return PanelSummary(value: formatter.storage(root.availableBytes),
-                                caption: "free")
+                                caption: "可用",
+                                fraction: root.usedFraction)
         case .battery:
             guard let power = engine.power.value else { return PanelSummary() }
             guard power.hasBattery, let percentage = power.percentage else {
-                return PanelSummary(value: power.isPluggedIn ? "AC" : MetricFormatter.unavailable,
+                return PanelSummary(value: power.isPluggedIn ? "电源供电" : MetricFormatter.unavailable,
                                     icon: "powerplug",
                                     emphasis: .state)
             }
             return PanelSummary(value: formatter.percentValue(percentage),
-                                caption: power.isCharging ? "charging" : nil)
+                                caption: power.isCharging ? "充电中" : nil,
+                                fraction: percentage / 100)
         case .thermal:
             guard let thermal = engine.thermal.value else { return PanelSummary() }
             guard let celsius = thermal.cpuCelsius else {
                 return PanelSummary(value: thermal.pressure.label,
                                     emphasis: .state)
             }
-            return PanelSummary(value: formatter.temperature(celsius))
+            return PanelSummary(value: formatter.temperature(celsius),
+                                caption: thermal.pressure.label,
+                                fraction: min(max((celsius - 30) / 70, 0), 1))
         case .processes:
             guard let processes = engine.processes.value else { return PanelSummary() }
             return PanelSummary(value: formatter.count(processes.totalProcessCount),
-                                caption: "running")
+                                caption: "运行中")
         case .system:
             guard let system = engine.system.value else { return PanelSummary() }
-            return PanelSummary(value: formatter.uptime(system.uptime), caption: "uptime")
+            return PanelSummary(value: formatter.uptime(system.uptime), caption: "已运行")
         }
     }
 

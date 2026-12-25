@@ -36,12 +36,9 @@ public struct MenuBarLine: Equatable, Sendable {
 /// interpretation, and this model can be unit-tested without a screen.
 public struct MenuBarItemRender: Equatable, Sendable {
     public var id: UUID
+    public var source: CollectorID
     public var style: MenuBarDisplayStyle
     /// The colour the user chose for this metric, or nil if they have left it alone.
-    ///
-    /// Carried as data rather than resolved in the view from the theme, because the
-    /// status item redraws only when this model changes: a view that read the palette
-    /// itself would keep drawing yesterday's colour until some *other* field moved.
     public var tint: ThemeColor?
     /// Short caption such as "CPU", drawn beside the readout. Only ever set for the
     /// styles that draw no number of their own, and only when the user asks for it.
@@ -114,7 +111,7 @@ public struct MenuBarItemRender: Equatable, Sendable {
     /// Where the indicator turns red. 20% is where macOS itself first warns.
     public static let lowBatteryFraction = 0.20
 
-    public init(id: UUID, style: MenuBarDisplayStyle,
+    public init(id: UUID, source: CollectorID = .cpu, style: MenuBarDisplayStyle,
                 tint: ThemeColor? = nil, caption: String?,
                 primary: MenuBarLine, secondary: MenuBarLine? = nil,
                 isUnavailable: Bool, symbolName: String?,
@@ -126,6 +123,7 @@ public struct MenuBarItemRender: Equatable, Sendable {
                 networkStatus: NetworkStatus? = nil,
                 level: Double? = nil) {
         self.id = id
+        self.source = source
         self.style = style
         self.tint = tint
         self.caption = caption
@@ -227,7 +225,9 @@ public struct MenuBarRenderModel: Equatable, Sendable {
             if let temp = snapshot.thermal.value?.cpuCelsius {
                 valueText = formatter.temperature(temp)
                 unavailable = false
-                accessibilityValue = "CPU temperature \(valueText)"
+                // Map 30°C...100°C to 0...1 for the meter fill level.
+                level = min(max((temp - 30) / 70, 0), 1)
+                accessibilityValue = "CPU 温度 \(valueText)"
             }
             seriesKey = .cpuTemperature
 
@@ -292,13 +292,11 @@ public struct MenuBarRenderModel: Equatable, Sendable {
             // normalising each to its own peak would make a trickle of upload look
             // identical to a saturated link.
             let pair = drawsSeries ? jointlyNormalized(history, .networkDownload, .networkUpload) : ([], [])
-            // The stacked style angles its arrows to the diagonal; the one-line
-            // styles keep the vertical pair they have always drawn.
             let stacked = config.style == .stackedPair
-            secondary = MenuBarLine(glyph: stacked ? "↗" : "↑", valueText: uploadText,
+            secondary = MenuBarLine(glyph: stacked ? "↑" : "↑", valueText: uploadText,
                                     widestText: rateWidest, series: pair.1)
             return finish(config: config, caption: nil,
-                          primary: MenuBarLine(glyph: stacked ? "↙" : "↓",
+                          primary: MenuBarLine(glyph: stacked ? "↓" : "↓",
                                                valueText: valueText,
                                                widestText: rateWidest, series: pair.0),
                           secondary: secondary,
@@ -421,7 +419,7 @@ public struct MenuBarRenderModel: Equatable, Sendable {
                       secondary: nil,
                       unavailable: unavailable, accessibility: accessibilityValue,
                       settings: settings, battery: battery,
-                      level: config.style == .bar ? level.map(wholePercent) : nil)
+                      level: (config.style == .bar || config.style == .meter) ? level.map(wholePercent) : nil)
     }
 
     /// A fraction clamped to 0...1 and rounded to the percent. Finer than either the
@@ -452,11 +450,8 @@ public struct MenuBarRenderModel: Equatable, Sendable {
                                level: Double? = nil) -> MenuBarItemRender {
         MenuBarItemRender(
             id: config.id,
+            source: config.metric.requiredSource,
             style: config.style,
-            // Only a colour the user actually picked. The shipped metric colours stay
-            // out of the menu bar: it is a monochrome surface that Apple's own extras
-            // never colour, and a CPU readout that is blue because blue is what CPU
-            // charts happen to be is noise the user never asked for.
             tint: settings.theme.color(for: config.metric.requiredSource),
             caption: caption,
             primary: primary,
@@ -482,15 +477,15 @@ public struct MenuBarRenderModel: Equatable, Sendable {
     /// indicator says it to the one audience on earth that did not need telling.
     private static func caption(for config: MenuBarItemConfig) -> String? {
         guard config.style.supportsCaption, config.showsCaption else { return nil }
-        if config.style == .bar { return sideCaptionText(for: config.metric) }
+        if config.style == .bar || config.style == .meter { return sideCaptionText(for: config.metric) }
         return captionText(for: config.metric)
     }
 
-    /// The caption stacked beside a bar, one letter to a row. Three rows is all a
-    /// 22-point item has room for, so "PRESS" does not fit.
+    /// Compact 3-letter caption for aligned meter and bar styles.
     public static func sideCaptionText(for metric: MenuBarMetric) -> String? {
         switch metric {
         case .memoryPressure: return "PRS"
+        case .cpuTemperature: return "TMP"
         default: return captionText(for: metric)
         }
     }

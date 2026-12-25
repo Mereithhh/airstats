@@ -23,7 +23,7 @@ struct NotificationsPane: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Notify me about these conditions",
+                Toggle("开启阈值告警通知",
                        isOn: settings.binding(\.notifications.isEnabled, onChange: askIfNeeded))
                 permissionNotice
             }
@@ -33,7 +33,7 @@ struct NotificationsPane: View {
                     ruleRows(rule)
                 }
             } header: {
-                Text("Rules")
+                Text("告警规则")
             }
             .disabled(!isEnabled)
 
@@ -116,12 +116,12 @@ struct NotificationsPane: View {
 
         if rule.isEnabled, unavailable == nil {
             VStack(alignment: .leading, spacing: Design.Space.m) {
-                Picker("Only after it holds for", selection: sustainedBinding(rule)) {
+                Picker("持续超过时长", selection: sustainedBinding(rule)) {
                     ForEach(Self.sustainedOptions, id: \.self) { seconds in
                         Text(SettingsLabels.duration(seconds)).tag(seconds)
                     }
                 }
-                Picker("Then stay quiet for", selection: cooldownBinding(rule)) {
+                Picker("通知冷却时长", selection: cooldownBinding(rule)) {
                     ForEach(Self.cooldownOptions, id: \.self) { seconds in
                         Text(SettingsLabels.duration(seconds)).tag(seconds)
                     }
@@ -168,9 +168,9 @@ struct NotificationsPane: View {
             ? (ThermalPressure(rawValue: Int(rule.threshold))?.label ?? "\(Int(rule.threshold))")
             : "\(Int(rule.threshold))\(rule.metric.unitSuffix)"
         let sustained = rule.sustainedFor <= 0
-            ? "as soon as it happens"
-            : "after \(SettingsLabels.duration(rule.sustainedFor)) of it holding"
-        return "Notifies \(sustained), then not again for \(SettingsLabels.duration(rule.cooldown)). Threshold: \(value). Needs the \(rule.metric.requiredSource.label) collector, which this rule keeps running."
+            ? "达到阈值后立即通知"
+            : "持续 \(SettingsLabels.duration(rule.sustainedFor)) 后通知"
+        return "\(sustained)，冷却 \(SettingsLabels.duration(rule.cooldown))。阈值：\(value)。"
     }
 
     private func accessibilityValue(_ rule: ThresholdRule) -> String {

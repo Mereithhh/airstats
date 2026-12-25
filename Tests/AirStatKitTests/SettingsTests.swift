@@ -48,38 +48,29 @@ struct SettingsDecodingTests {
         #expect(try JSONDecoder().decode(Settings.self, from: data).desktopWidget.depth == .wallpaper)
     }
 
-    /// Asserted by content, not against the constant the app reads. The defaults check
-    /// above compares `collapsedModules` to `PanelSettings.defaultCollapsed`, which
-    /// stays true no matter what that constant is changed to and so cannot notice a
-    /// module quietly starting open.
-    @Test("the panel opens with every module closed")
-    func panelStartsFullyCollapsed() {
+    @Test("the panel opens with CPU and Memory expanded by default")
+    func panelStartsWithCPUAndMemoryOpen() {
         let collapsed = PanelSettings().collapsedModules
-        for module in PanelModule.allCases {
-            #expect(collapsed.contains(module), "\(module.label) starts open")
-        }
+        #expect(!collapsed.contains(.cpu))
+        #expect(!collapsed.contains(.memory))
+        #expect(collapsed.contains(.gpu))
     }
 
-    /// Opening a module closes the one that was open, and closing the open module
-    /// leaves the list fully collapsed.
-    @Test("the panel keeps one module open at a time")
-    func panelIsAnAccordion() {
+    @Test("toggling a module expands or collapses it independently")
+    func panelTogglesIndependently() {
         var panel = PanelSettings()
-        panel.collapsedModules = panel.collapsedModules(toggling: .cpu)
-        #expect(panel.collapsedModules == Set(PanelModule.allCases).subtracting([.cpu]))
-        panel.collapsedModules = panel.collapsedModules(toggling: .memory)
-        #expect(panel.collapsedModules == Set(PanelModule.allCases).subtracting([.memory]))
-        panel.collapsedModules = panel.collapsedModules(toggling: .memory)
-        #expect(panel.collapsedModules == Set(PanelModule.allCases))
+        panel.collapsedModules = panel.collapsedModules(toggling: .gpu)
+        #expect(!panel.collapsedModules.contains(.cpu))
+        #expect(!panel.collapsedModules.contains(.memory))
+        #expect(!panel.collapsedModules.contains(.gpu))
+        panel.collapsedModules = panel.collapsedModules(toggling: .gpu)
+        #expect(panel.collapsedModules.contains(.gpu))
     }
 
-    /// A file saved before the accordion can hold several open modules. The first in
-    /// panel order stays open rather than all of them closing, so an upgrade does not
-    /// hand back a panel that has forgotten what the user was looking at.
-    @Test("a stored panel with several open modules keeps the first")
-    func panelCollapsesAllButTheFirstOpenModule() throws {
+    @Test("a stored panel preserves multiple open modules")
+    func panelPreservesOpenModules() throws {
         let settings = try decode(#"{"panel":{"collapsedModules":["cpu","gpu"]}}"#)
-        #expect(settings.panel.collapsedModules == Set(PanelModule.allCases).subtracting([.memory]))
+        #expect(settings.panel.collapsedModules == [.cpu, .gpu])
     }
 
     @Test("a fresh install opens at login, an existing one keeps its answer")
