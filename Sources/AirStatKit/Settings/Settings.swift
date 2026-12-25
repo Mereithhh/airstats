@@ -267,9 +267,9 @@ public struct MenuBarSettings: Sendable, Codable, Equatable {
     public static let defaultItems: [MenuBarItemConfig] = [
         MenuBarItemConfig(metric: .cpuUsage, style: .meter, showsCaption: true),
         MenuBarItemConfig(metric: .memoryUsage, style: .meter, showsCaption: true),
-        MenuBarItemConfig(metric: .gpuUsage, style: .meter, showsCaption: true),
+        MenuBarItemConfig(metric: .gpuUsage, style: .text, showsCaption: true),
         MenuBarItemConfig(metric: .networkThroughput, style: .stackedPair, showsCaption: false),
-        MenuBarItemConfig(metric: .cpuTemperature, style: .meter, showsCaption: true),
+        MenuBarItemConfig(metric: .cpuTemperature, style: .text, showsCaption: true),
     ]
 
     public var enabledItems: [MenuBarItemConfig] { items.filter(\.isEnabled) }
@@ -343,12 +343,11 @@ public struct PanelSettings: Sendable, Codable, Equatable {
     /// What Top Processes ranks by, picked in the module itself.
     public var processSort: ProcessSortKey
 
-    public static let width: Double = 400
+    public static let width: Double = 408
     /// Previously `processRowCount`.
-    public static let processRowCount = 5
-    /// The ways Top Processes can rank. Memory is left out because the Memory module
-    /// already lists the biggest users: this list answers "what is busy".
-    public static let processSortOptions: [ProcessSortKey] = [.cpu, .diskIO, .energy]
+    public static let processRowCount = 4
+    /// Instant culprit ranking across CPU, memory, disk and energy.
+    public static let processSortOptions: [ProcessSortKey] = [.cpu, .memory, .diskIO, .energy]
 
     public init(collapsedModules: Set<PanelModule> = PanelSettings.defaultCollapsed,
                 showsHistoryChart: Bool = true,
@@ -358,7 +357,7 @@ public struct PanelSettings: Sendable, Codable, Equatable {
         self.processSort = Self.processSortOptions.contains(processSort) ? processSort : .cpu
     }
 
-    /// Toggles a single module independently so CPU cores and other modules can stay open together.
+    /// Toggles a single module's expanded detail drawer independently.
     public func collapsedModules(toggling module: PanelModule) -> Set<PanelModule> {
         var next = collapsedModules
         if next.contains(module) {
@@ -369,8 +368,9 @@ public struct PanelSettings: Sendable, Codable, Equatable {
         return next
     }
 
-    /// CPU (with per-core utilization) and Memory open by default for instant at-a-glance diagnostics.
-    public static let defaultCollapsed: Set<PanelModule> = Set(PanelModule.allCases).subtracting([.cpu, .memory])
+    /// Detail drawers start closed because CPU + Memory hero cards, per-core grid,
+    /// 2x2 secondary grid, and Top Processes are already visible at a glance on the cockpit.
+    public static let defaultCollapsed: Set<PanelModule> = Set(PanelModule.allCases)
 
     /// Every module, in declaration order. Was a stored order plus an enabled set;
     /// with the ordering and toggling UI gone there is one canonical arrangement, and

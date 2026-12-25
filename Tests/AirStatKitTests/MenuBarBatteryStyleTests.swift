@@ -61,14 +61,14 @@ struct MenuBarDefaultItemsTests {
                 == [.cpuUsage, .memoryUsage, .gpuUsage, .networkThroughput, .cpuTemperature])
     }
 
-    @Test("the shipped items use meter and stackedPair styles")
+    @Test("CPU and Memory use meter bars while secondary metrics stay calm text/pair")
     func defaultStyles() {
         let items = MenuBarSettings.defaultItems
         #expect(items[0].style == .meter)
         #expect(items[1].style == .meter)
-        #expect(items[2].style == .meter)
+        #expect(items[2].style == .text)
         #expect(items[3].style == .stackedPair)
-        #expect(items[4].style == .meter)
+        #expect(items[4].style == .text)
     }
 
     /// Every default has to survive the clamp, or a fresh install would silently start

@@ -419,7 +419,8 @@ public struct MenuBarRenderModel: Equatable, Sendable {
                       secondary: nil,
                       unavailable: unavailable, accessibility: accessibilityValue,
                       settings: settings, battery: battery,
-                      level: (config.style == .bar || config.style == .meter) ? level.map(wholePercent) : nil)
+                      level: (config.style == .bar || config.style == .meter || config.style == .text)
+                          ? level.map(wholePercent) : nil)
     }
 
     /// A fraction clamped to 0...1 and rounded to the percent. Finer than either the
@@ -477,7 +478,9 @@ public struct MenuBarRenderModel: Equatable, Sendable {
     /// indicator says it to the one audience on earth that did not need telling.
     private static func caption(for config: MenuBarItemConfig) -> String? {
         guard config.style.supportsCaption, config.showsCaption else { return nil }
-        if config.style == .bar || config.style == .meter { return sideCaptionText(for: config.metric) }
+        if config.style == .bar || config.style == .meter || config.style == .text {
+            return sideCaptionText(for: config.metric)
+        }
         return captionText(for: config.metric)
     }
 

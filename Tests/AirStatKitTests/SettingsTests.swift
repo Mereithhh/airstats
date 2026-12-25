@@ -48,20 +48,20 @@ struct SettingsDecodingTests {
         #expect(try JSONDecoder().decode(Settings.self, from: data).desktopWidget.depth == .wallpaper)
     }
 
-    @Test("the panel opens with CPU and Memory expanded by default")
-    func panelStartsWithCPUAndMemoryOpen() {
+    @Test("detail drawers start closed because the cockpit shows hero metrics and cores directly")
+    func panelStartsWithDrawersClosed() {
         let collapsed = PanelSettings().collapsedModules
-        #expect(!collapsed.contains(.cpu))
-        #expect(!collapsed.contains(.memory))
-        #expect(collapsed.contains(.gpu))
+        for module in PanelModule.allCases {
+            #expect(collapsed.contains(module))
+        }
     }
 
-    @Test("toggling a module expands or collapses it independently")
+    @Test("toggling a module expands or collapses its drawer independently")
     func panelTogglesIndependently() {
         var panel = PanelSettings()
+        panel.collapsedModules = panel.collapsedModules(toggling: .cpu)
         panel.collapsedModules = panel.collapsedModules(toggling: .gpu)
         #expect(!panel.collapsedModules.contains(.cpu))
-        #expect(!panel.collapsedModules.contains(.memory))
         #expect(!panel.collapsedModules.contains(.gpu))
         panel.collapsedModules = panel.collapsedModules(toggling: .gpu)
         #expect(panel.collapsedModules.contains(.gpu))

@@ -86,16 +86,9 @@ public struct PanelRootView: View {
                 PanelSeparator()
             }
             ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: Design.Space.s) {
-                    panelHeaderStrip
-                    let captionColumnWidth = captionColumnWidth
-                    ForEach(modules, id: \.self) { module in
-                        PanelModuleView(module: module, engine: engine, settings: settings,
-                                        layout: layout, captionColumnWidth: captionColumnWidth)
-                    }
-                }
-                .padding(.horizontal, Design.Space.m)
-                .padding(.vertical, Design.Space.m)
+                PanelCockpitView(engine: engine, settings: settings, layout: layout)
+                    .padding(.horizontal, Design.Space.m)
+                    .padding(.vertical, Design.Space.m)
             }
             .scrollBounceBehavior(.basedOnSize)
             // No indicator, ever.

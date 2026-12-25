@@ -611,34 +611,62 @@ public final class MenuBarContentView: NSView {
     /// Centred rather than aligned to one edge. The caption is almost never the same
     /// width as the number under it, and hanging both off the leading edge left "TEMP"
     /// and "52°C" looking like two unrelated items that happened to be adjacent.
+    /// Draws a caption above its number inside the exact same 15pt vertical box as `.meter`
+    /// and `.stackedPair`, left-aligned for crisp rhythm. Calm UI: stays quiet/neutral at rest,
+    /// and lights up with semantic colour only when load or temperature crosses alert territory.
     private func drawStack(_ item: MenuBarItemRender, caption: String, in x: CGFloat,
                            width columnWidth: CGFloat, colors: ItemColors,
                            scale: CGFloat, context: CGContext) {
+        let boxTop = bounds.midY + Layout.meterHeight / 2
+        let boxBottom = bounds.midY - Layout.meterHeight / 2
         let captionCap = fonts[.stackedCaption].capHeight
-        let valueCap = fonts[.stackedValue].capHeight
-        let total = captionCap + Design.MenuBar.stackedRowGap + valueCap
-        let captionBaseline = bounds.midY + total / 2 - captionCap
-        let valueBaseline = bounds.midY - total / 2
+        let captionBaseline = boxTop - captionCap
+        let valueBaseline = boxBottom
 
-        let captionWidth = width(caption, role: .stackedCaption)
+        // Calm UI: secondary stacked text readouts stay subdued when idle and highlight
+        // when crossing notable thresholds (GPU >= 30%, temp >= 70°C [level >= 0.57], load >= 75%).
+        let level = item.level ?? 0
+        let captionColor: CGColor
+        let valueColor: CGColor
+        if item.tint != nil {
+            captionColor = colors.caption
+            valueColor = colors.value
+        } else if item.source == .thermal && level >= 0.57 {
+            let alert = (level >= 0.78 ? NSColor.systemRed : NSColor.systemOrange)
+                .withAlphaComponent(colors.mark.alphaComponent)
+            captionColor = alert.withAlphaComponent(alert.alphaComponent * 0.85).cgColor
+            valueColor = alert.cgColor
+        } else if item.source == .gpu && level >= 0.30 {
+            let alert = (level >= 0.85 ? NSColor.systemRed : NSColor.systemPurple)
+                .withAlphaComponent(colors.mark.alphaComponent)
+            captionColor = alert.withAlphaComponent(alert.alphaComponent * 0.85).cgColor
+            valueColor = alert.cgColor
+        } else if level >= 0.75 {
+            let alert = (level >= 0.85 ? NSColor.systemRed : NSColor.systemOrange)
+                .withAlphaComponent(colors.mark.alphaComponent)
+            captionColor = alert.withAlphaComponent(alert.alphaComponent * 0.85).cgColor
+            valueColor = alert.cgColor
+        } else {
+            captionColor = colors.quietCaption
+            valueColor = colors.quietValue
+        }
+
         drawText(caption, role: .stackedCaption,
-                 x: x + (columnWidth - captionWidth) / 2, baseline: captionBaseline,
-                 color: colors.caption, scale: scale, context: context)
+                 x: x, baseline: captionBaseline,
+                 color: captionColor, scale: scale, context: context)
 
         let valueText = item.primary.valueText
         let glyph = item.primary.glyph
         let glyphWidth = glyph.map { width($0, role: .stackedValue) } ?? 0
-        let valueWidth = width(valueText, role: .stackedValue)
-        let rowWidth = glyphWidth > 0 ? glyphWidth + Layout.glyphGap + valueWidth : valueWidth
-        var valueX = x + (columnWidth - rowWidth) / 2
+        var valueX = x
 
         if let glyph, glyphWidth > 0 {
             drawText(glyph, role: .stackedValue, x: valueX, baseline: valueBaseline,
-                     color: colors.glyph, scale: scale, context: context)
+                     color: captionColor, scale: scale, context: context)
             valueX += glyphWidth + Layout.glyphGap
         }
         drawText(valueText, role: .stackedValue, x: valueX, baseline: valueBaseline,
-                 color: colors.value, scale: scale, context: context)
+                 color: valueColor, scale: scale, context: context)
     }
 
     /// The two directions of a paired readout, stacked secondary over primary —
@@ -657,19 +685,16 @@ public final class MenuBarContentView: NSView {
         let boxBottom = bounds.midY - Layout.meterHeight / 2
         let glyphColumn = max(item.primary.glyph.map { width($0, role: .pairGlyph) } ?? 0,
                               secondary.glyph.map { width($0, role: .pairGlyph) } ?? 0)
-        let alpha = colors.mark.alphaComponent
-        let upGlyphColor = (item.tint != nil)
-            ? colors.glyph
-            : NSColor.systemCyan.withAlphaComponent(alpha).cgColor
-        let downGlyphColor = (item.tint != nil)
-            ? colors.glyph
-            : NSColor.systemGreen.withAlphaComponent(alpha).cgColor
+        // Calm UI: subtle neutral arrows & secondary-contrast rates so CPU/MEM meters
+        // remain the dominant visual anchor on the menu bar.
+        let glyphColor = (item.tint != nil) ? colors.glyph : colors.quietCaption
+        let textColor = (item.tint != nil) ? colors.value : colors.quietValue
 
-        let rows: [(MenuBarLine, CGFloat, CGColor)] = [
-            (secondary, boxTop - cap, upGlyphColor),
-            (item.primary, boxBottom, downGlyphColor),
+        let rows: [(MenuBarLine, CGFloat)] = [
+            (secondary, boxTop - cap),
+            (item.primary, boxBottom),
         ]
-        for (line, baseline, glyphColor) in rows {
+        for (line, baseline) in rows {
             if let glyph = line.glyph {
                 drawText(glyph, role: .pairGlyph,
                          x: x + (glyphColumn - width(glyph, role: .pairGlyph)) / 2,
@@ -678,7 +703,7 @@ public final class MenuBarContentView: NSView {
             }
             drawText(line.valueText, role: .pairValue,
                      x: x + columnWidth - width(line.valueText, role: .pairValue),
-                     baseline: baseline, color: colors.value, scale: scale, context: context)
+                     baseline: baseline, color: textColor, scale: scale, context: context)
         }
     }
 
@@ -742,6 +767,9 @@ public final class MenuBarContentView: NSView {
         let mark: NSColor
         let track: NSColor
         let value: CGColor
+        /// Subdued tones for secondary Calm UI items (GPU / Network / Temp at rest).
+        let quietValue: CGColor
+        let quietCaption: CGColor
         /// The direction arrow bound to a value, dimmed but the value's colour.
         let glyph: CGColor
         let caption: CGColor
@@ -753,12 +781,16 @@ public final class MenuBarContentView: NSView {
         let base: NSColor
         let solid: CGColor
         let muted: CGColor
+        let quietValue: CGColor
+        let quietCaption: CGColor
         let track: NSColor
 
         init(tint: NSColor, isStale: Bool) {
             base = isStale ? tint.withAlphaComponent(Layout.staleAlpha) : tint
             solid = base.cgColor
             muted = base.withAlphaComponent(base.alphaComponent * Layout.captionAlpha).cgColor
+            quietValue = base.withAlphaComponent(base.alphaComponent * 0.78).cgColor
+            quietCaption = base.withAlphaComponent(base.alphaComponent * 0.50).cgColor
             track = base.withAlphaComponent(base.alphaComponent * Layout.meterTrackAlpha)
         }
 
@@ -766,6 +798,7 @@ public final class MenuBarContentView: NSView {
             if item.isUnavailable {
                 let dim = base.withAlphaComponent(base.alphaComponent * Layout.unavailableAlpha)
                 return ItemColors(mark: dim, track: track, value: dim.cgColor,
+                                  quietValue: dim.cgColor, quietCaption: dim.cgColor,
                                   glyph: dim.cgColor, caption: dim.cgColor,
                                   batteryInk: batteryInk(for: item, mark: dim))
             }
@@ -776,6 +809,7 @@ public final class MenuBarContentView: NSView {
                 let dimmed = custom.withAlphaComponent(
                     custom.alphaComponent * Layout.captionAlpha).cgColor
                 return ItemColors(mark: custom, track: track, value: custom.cgColor,
+                                  quietValue: custom.cgColor, quietCaption: dimmed,
                                   glyph: dimmed, caption: dimmed,
                                   batteryInk: batteryInk(for: item, mark: custom))
             }
@@ -784,6 +818,7 @@ public final class MenuBarContentView: NSView {
             let semantic = Design.Palette.defaultMetricNSColor(item.source)
                 .withAlphaComponent(base.alphaComponent)
             return ItemColors(mark: semantic, track: track, value: solid,
+                              quietValue: quietValue, quietCaption: quietCaption,
                               glyph: muted, caption: muted,
                               batteryInk: batteryInk(for: item, mark: base))
         }
