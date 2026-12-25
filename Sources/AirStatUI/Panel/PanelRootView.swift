@@ -23,6 +23,11 @@ final class PanelLayoutState {
     /// to be a point tall could reopen as a line.
     var hiddenHeight: CGFloat = 1
     @ObservationIgnored var toggleModule: ((PanelModule) -> Void)?
+    /// Progressive Escape handler: returns true if it closed an inspector or drawer
+    /// instead of dismissing the entire panel.
+    @ObservationIgnored var handleEscape: (() -> Bool)?
+    /// Local key shortcut handler (`1`–`4` drawers, `g` app grouping) while the panel has focus.
+    @ObservationIgnored var handleShortcutKey: ((String) -> Bool)?
 }
 
 /// Root of the click-down panel.

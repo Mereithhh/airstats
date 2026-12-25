@@ -20,6 +20,14 @@ struct PanelCockpitView: View {
     @State private var thermalRange: HistoryRange?
     @State private var batteryRange: HistoryRange?
 
+    // Progressive-disclosure interaction state (zero background overhead)
+    @State private var groupByApp = false
+    @State private var hoveredPID: Int32?
+    @State private var hoveredGroupID: String?
+    @State private var inspectedTarget: ProcessInspectionTarget?
+    @State private var cpuScrub: SparklineScrub?
+    @State private var gpuScrub: SparklineScrub?
+
     private var formatter: MetricFormatter {
         MetricFormatter(settings: settings.settings.general)
     }
@@ -66,7 +74,43 @@ struct PanelCockpitView: View {
             if isExpanded(.disk) { diskDetailDrawer.transition(.disclosure) }
 
             // Row 3: 3-Column Live Process Leaderboard (CPU | Memory | GPU side-by-side)
-            processLeaderboardRow
+            processLeaderboardSection
+
+            // Row 3.5: Progressive-Disclosure Process / App Inspector Drawer
+            if let inspectedTarget {
+                ProcessInspectorCard(
+                    target: inspectedTarget,
+                    snapshot: engine.processes.value,
+                    onSelectChild: { child, groupID, sortKey in
+                        withAnimation(Design.Motion.respectingAccessibility(Design.Motion.disclosure)) {
+                            self.inspectedTarget = .process(
+                                pid: child.pid,
+                                fallback: child,
+                                returnToGroupID: groupID,
+                                sortKey: sortKey
+                            )
+                        }
+                    },
+                    onBackToGroup: { groupID, sortKey in
+                        guard let snapshot = engine.processes.value,
+                              let group = ProcessInspector.group(snapshot.processes).first(where: { $0.id == groupID }) else {
+                            withAnimation(Design.Motion.respectingAccessibility(Design.Motion.disclosure)) {
+                                self.inspectedTarget = nil
+                            }
+                            return
+                        }
+                        withAnimation(Design.Motion.respectingAccessibility(Design.Motion.disclosure)) {
+                            self.inspectedTarget = .group(id: groupID, fallback: group, sortKey: sortKey)
+                        }
+                    },
+                    onClose: {
+                        withAnimation(Design.Motion.respectingAccessibility(Design.Motion.disclosure)) {
+                            self.inspectedTarget = nil
+                        }
+                    }
+                )
+                .transition(.disclosure)
+            }
 
             // Row 4: Quiet Auxiliary Strip (Thermal / Network / Battery on demand)
             auxiliaryStrip
@@ -78,6 +122,51 @@ struct PanelCockpitView: View {
         }
         .environment(\.metricFormatter, formatter)
         .environment(\.isDisclosureInProgress, layout?.isDisclosureTransitionActive == true)
+        .onAppear { wireKeyboardHandlers() }
+        .onChange(of: layout?.isPresented) { _, presented in
+            if presented == false {
+                hoveredPID = nil
+                hoveredGroupID = nil
+                inspectedTarget = nil
+                cpuScrub = nil
+                gpuScrub = nil
+            } else {
+                wireKeyboardHandlers()
+            }
+        }
+    }
+
+    private func wireKeyboardHandlers() {
+        layout?.handleEscape = {
+            if inspectedTarget != nil {
+                withAnimation(Design.Motion.respectingAccessibility(Design.Motion.disclosure)) {
+                    inspectedTarget = nil
+                }
+                return true
+            }
+            let openModules: [PanelModule] = [.cpu, .memory, .gpu, .disk, .thermal, .network, .battery, .system]
+            if let open = openModules.first(where: { isExpanded($0) }) {
+                toggle(open)
+                return true
+            }
+            return false
+        }
+        layout?.handleShortcutKey = { key in
+            switch key {
+            case "1": toggle(.cpu); return true
+            case "2": toggle(.memory); return true
+            case "3": toggle(.gpu); return true
+            case "4": toggle(.disk); return true
+            case "g":
+                withAnimation(Design.Motion.respectingAccessibility(Design.Motion.hover)) {
+                    groupByApp.toggle()
+                    inspectedTarget = nil
+                }
+                return true
+            default:
+                return false
+            }
+        }
     }
 
     // MARK: - Top Header Strip
@@ -90,11 +179,6 @@ struct PanelCockpitView: View {
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(Design.Palette.primaryText)
                     .lineLimit(1)
-                if let count = engine.processes.value?.totalProcessCount {
-                    Text("\(formatter.count(count)) 个进程")
-                        .font(Design.Text.caption.monospacedDigit())
-                        .foregroundStyle(Design.Palette.tertiaryText)
-                }
                 Spacer(minLength: Design.Space.s)
                 Button { toggle(.system) } label: {
                     HStack(spacing: 4) {
@@ -143,13 +227,27 @@ struct PanelCockpitView: View {
                     .lineLimit(1)
                     .contentTransition(.numericText())
 
-                HeroSparkline(samples: engine.history[.cpuTotal], tint: activeTint, height: 20)
+                HeroSparkline(
+                    samples: engine.history[.cpuTotal],
+                    sampleInterval: engine.history.sampleInterval,
+                    tint: activeTint,
+                    height: 20,
+                    scrub: $cpuScrub
+                )
 
-                Text("用户 \(formatter.percent(user)) · 系统 \(formatter.percent(sys))")
-                    .font(.system(size: 10).monospacedDigit())
-                    .foregroundStyle(Design.Palette.tertiaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
+                if let scrub = cpuScrub {
+                    Text("\(scrubAgeLabel(scrub.ageSeconds)) · \(formatter.percent(scrub.value))")
+                        .font(.system(size: 10, weight: .medium).monospacedDigit())
+                        .foregroundStyle(activeTint)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                } else {
+                    Text("用户 \(formatter.percent(user)) · 系统 \(formatter.percent(sys))")
+                        .font(.system(size: 10).monospacedDigit())
+                        .foregroundStyle(Design.Palette.tertiaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
@@ -247,9 +345,21 @@ struct PanelCockpitView: View {
                     .lineLimit(1)
                     .contentTransition(.numericText())
 
-                HeroSparkline(samples: engine.history[.gpuUtilization], tint: activeTint, height: 20)
+                HeroSparkline(
+                    samples: engine.history[.gpuUtilization],
+                    sampleInterval: engine.history.sampleInterval,
+                    tint: activeTint,
+                    height: 20,
+                    scrub: $gpuScrub
+                )
 
-                if let used = gpu?.vramUsedBytes {
+                if let scrub = gpuScrub {
+                    Text("\(scrubAgeLabel(scrub.ageSeconds)) · \(formatter.percent(scrub.value))")
+                        .font(.system(size: 10, weight: .medium).monospacedDigit())
+                        .foregroundStyle(activeTint)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                } else if let used = gpu?.vramUsedBytes {
                     Text("占用 \(formatter.memory(used))")
                         .font(.system(size: 10).monospacedDigit())
                         .foregroundStyle(Design.Palette.tertiaryText)
@@ -324,28 +434,92 @@ struct PanelCockpitView: View {
 
     // MARK: - Row 3: 3-Column Live Process Leaderboard (CPU | Memory | GPU)
 
-    private var processLeaderboardRow: some View {
-        HStack(alignment: .top, spacing: Design.Space.m) {
-            processColumnCard(
-                title: "最耗 CPU",
-                dotTint: Design.Palette.metric(.cpu),
-                sortKey: .cpu,
-                emptyText: "当前无高负载进程"
-            )
-            processColumnCard(
-                title: "最耗内存",
-                dotTint: Design.Palette.metric(.memory),
-                sortKey: .memory,
-                emptyText: "暂无内存排行"
-            )
-            processColumnCard(
-                title: "最耗 GPU",
-                dotTint: Design.Palette.metric(.gpu),
-                sortKey: .gpu,
-                emptyText: "当前无活跃 GPU 进程"
-            )
+    private var processLeaderboardSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: Design.Space.s) {
+                Text("热门排行")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(Design.Palette.secondaryText)
+                if let snapshot = engine.processes.value {
+                    if groupByApp {
+                        let appCount = ProcessInspector.group(snapshot.processes).count
+                        Text("\(appCount) 个活跃应用 · \(formatter.count(snapshot.totalProcessCount)) 进程")
+                            .font(.system(size: 10).monospacedDigit())
+                            .foregroundStyle(Design.Palette.tertiaryText)
+                    } else {
+                        Text("\(formatter.count(snapshot.totalProcessCount)) 个进程")
+                            .font(.system(size: 10).monospacedDigit())
+                            .foregroundStyle(Design.Palette.tertiaryText)
+                    }
+                }
+                Spacer(minLength: 4)
+                processModeToggle
+            }
+            .padding(.horizontal, Design.Space.xs)
+
+            HStack(alignment: .top, spacing: Design.Space.m) {
+                processColumnCard(
+                    title: "最耗 CPU",
+                    dotTint: Design.Palette.metric(.cpu),
+                    sortKey: .cpu,
+                    emptyText: "当前无高负载进程"
+                )
+                processColumnCard(
+                    title: "最耗内存",
+                    dotTint: Design.Palette.metric(.memory),
+                    sortKey: .memory,
+                    emptyText: "暂无内存排行"
+                )
+                processColumnCard(
+                    title: "最耗 GPU",
+                    dotTint: Design.Palette.metric(.gpu),
+                    sortKey: .gpu,
+                    emptyText: "当前无活跃 GPU 进程"
+                )
+            }
+            .fixedSize(horizontal: false, vertical: true)
         }
-        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var processModeToggle: some View {
+        HStack(spacing: 1) {
+            modeChip(title: "按进程", isActive: !groupByApp) {
+                guard groupByApp else { return }
+                withAnimation(Design.Motion.respectingAccessibility(Design.Motion.hover)) {
+                    groupByApp = false
+                    inspectedTarget = nil
+                }
+            }
+            modeChip(title: "按应用", isActive: groupByApp) {
+                guard !groupByApp else { return }
+                withAnimation(Design.Motion.respectingAccessibility(Design.Motion.hover)) {
+                    groupByApp = true
+                    inspectedTarget = nil
+                }
+            }
+        }
+        .padding(1.5)
+        .background(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(Design.Palette.track.opacity(0.55))
+        )
+        .help("切换单进程视图 / 按应用聚合视图（快捷键 G）")
+    }
+
+    private func modeChip(title: String, isActive: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 9.5, weight: isActive ? .semibold : .medium))
+                .foregroundStyle(isActive ? Design.Palette.primaryText : Design.Palette.tertiaryText)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 2)
+                .background(
+                    RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                        .fill(isActive ? Design.Palette.cardFill : Color.clear)
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func processColumnCard(title: String, dotTint: Color,
@@ -359,22 +533,39 @@ struct PanelCockpitView: View {
                         .foregroundStyle(Design.Palette.secondaryText)
                     Spacer(minLength: 0)
                 }
-                .padding(.bottom, 2)
+                .padding(.bottom, 1)
 
                 MetricContent(engine.processes) { snapshot in
-                    let ranked = topProcesses(snapshot, by: sortKey)
-                    if ranked.isEmpty {
-                        Text(emptyText)
-                            .font(Design.Text.caption)
-                            .foregroundStyle(Design.Palette.tertiaryText)
-                            .frame(maxWidth: .infinity, minHeight: 86, alignment: .center)
-                    } else {
-                        VStack(spacing: 5) {
-                            ForEach(ranked) { process in
-                                compactProcessRow(process, sortKey: sortKey, accent: dotTint)
+                    if groupByApp {
+                        let ranked = topGroups(snapshot, by: sortKey)
+                        if ranked.isEmpty {
+                            Text(emptyText)
+                                .font(Design.Text.caption)
+                                .foregroundStyle(Design.Palette.tertiaryText)
+                                .frame(maxWidth: .infinity, minHeight: 86, alignment: .center)
+                        } else {
+                            VStack(spacing: 2) {
+                                ForEach(ranked) { group in
+                                    compactGroupRow(group, sortKey: sortKey, accent: dotTint)
+                                }
                             }
+                            .frame(maxWidth: .infinity, alignment: .topLeading)
                         }
-                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                    } else {
+                        let ranked = topProcesses(snapshot, by: sortKey)
+                        if ranked.isEmpty {
+                            Text(emptyText)
+                                .font(Design.Text.caption)
+                                .foregroundStyle(Design.Palette.tertiaryText)
+                                .frame(maxWidth: .infinity, minHeight: 86, alignment: .center)
+                        } else {
+                            VStack(spacing: 2) {
+                                ForEach(ranked) { process in
+                                    compactProcessRow(process, sortKey: sortKey, accent: dotTint)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .topLeading)
+                        }
                     }
                 }
             }
@@ -406,11 +597,55 @@ struct PanelCockpitView: View {
         return Array(filtered.prefix(PanelSettings.processRowCount))
     }
 
+    private func topGroups(_ snapshot: ProcessSnapshot, by sortKey: ProcessSortKey) -> [ProcessAppGroup] {
+        let groups = ProcessInspector.group(snapshot.processes)
+        let sorted = groups.sorted { a, b in
+            switch sortKey {
+            case .cpu: return a.totalCPUPercent > b.totalCPUPercent
+            case .memory: return a.totalMemoryBytes > b.totalMemoryBytes
+            case .gpu: return a.totalGPUPercent > b.totalGPUPercent
+            case .energy: return a.totalPowerWatts > b.totalPowerWatts
+            case .diskIO: return a.totalDiskBytesPerSecond > b.totalDiskBytesPerSecond
+            case .networkIO, .name: return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
+            case .pid: return a.representative.pid < b.representative.pid
+            }
+        }
+        let filtered = sorted.filter { g in
+            switch sortKey {
+            case .gpu: return g.totalGPUPercent >= 0.05
+            case .memory: return g.totalMemoryBytes > 0
+            case .diskIO: return g.totalDiskBytesPerSecond > 0
+            case .energy: return g.totalPowerWatts >= 0.0005
+            default: return true
+            }
+        }
+        return Array(filtered.prefix(PanelSettings.processRowCount))
+    }
+
     private func diskTotal(_ p: ProcessRow) -> Double {
         (p.diskReadBytesPerSecond ?? 0) + (p.diskWriteBytesPerSecond ?? 0)
     }
 
+    private func isInspectedPID(_ pid: Int32) -> Bool {
+        if case .process(let targetPID, _, _, _) = inspectedTarget {
+            return targetPID == pid
+        }
+        return false
+    }
+
+    private func isInspectedGroup(_ id: String) -> Bool {
+        if case .group(let targetID, _, _) = inspectedTarget {
+            return targetID == id
+        }
+        return false
+    }
+
     private func compactProcessRow(_ process: ProcessRow, sortKey: ProcessSortKey, accent: Color) -> some View {
+        let groupID = ProcessInspector.appGroupKey(for: process)
+        let isExactHover = hoveredPID == process.pid
+        let isFamilyHover = !isExactHover && hoveredGroupID == groupID
+        let isSelected = isInspectedPID(process.pid)
+
         let value: String = {
             switch sortKey {
             case .cpu, .name, .pid: return formatter.unclampedPercent(process.cpuPercent)
@@ -422,36 +657,170 @@ struct PanelCockpitView: View {
             }
         }()
         let highlight: Color = {
+            if isExactHover || isSelected { return accent }
             if sortKey == .cpu && process.cpuPercent >= 80 { return Design.Palette.warning }
             if sortKey == .gpu && (process.gpuPercent ?? 0) >= 25 { return accent }
             return Design.Palette.secondaryText
         }()
 
-        return HStack(spacing: 5) {
-            switch PanelAppIcon.icon(for: process) {
-            case .bundle(let image):
-                Image(nsImage: image)
-                    .resizable()
-                    .interpolation(.high)
-                    .frame(width: 13, height: 13)
-            case .executable:
-                Image(systemName: "gearshape.fill")
-                    .font(.system(size: 10))
-                    .foregroundStyle(Design.Palette.tertiaryText)
-                    .frame(width: 13, height: 13)
+        return Button {
+            withAnimation(Design.Motion.respectingAccessibility(Design.Motion.disclosure)) {
+                if isSelected {
+                    inspectedTarget = nil
+                } else {
+                    inspectedTarget = .process(pid: process.pid, fallback: process,
+                                               returnToGroupID: nil, sortKey: sortKey)
+                }
             }
-            Text(process.name)
-                .font(.system(size: 11))
-                .foregroundStyle(Design.Palette.primaryText)
-                .lineLimit(1)
-                .truncationMode(.tail)
-            Spacer(minLength: 4)
-            Text(value)
-                .font(.system(size: 11, weight: .medium).monospacedDigit())
-                .foregroundStyle(highlight)
-                .lineLimit(1)
-                .fixedSize()
+        } label: {
+            HStack(spacing: 5) {
+                switch PanelAppIcon.icon(for: process) {
+                case .bundle(let image):
+                    Image(nsImage: image)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: 13, height: 13)
+                case .executable:
+                    Image(systemName: "gearshape.fill")
+                        .font(.system(size: 10))
+                        .foregroundStyle(Design.Palette.tertiaryText)
+                        .frame(width: 13, height: 13)
+                }
+                Text(process.name)
+                    .font(.system(size: 11, weight: (isExactHover || isSelected) ? .medium : .regular))
+                    .foregroundStyle(Design.Palette.primaryText)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: 4)
+                Text(value)
+                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+                    .foregroundStyle(highlight)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            .padding(.horizontal, 5)
+            .padding(.vertical, 2.5)
+            .background(
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(
+                        isExactHover || isSelected
+                            ? accent.opacity(0.14)
+                            : (isFamilyHover ? Design.Palette.track.opacity(0.42) : Color.clear)
+                    )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .strokeBorder(isSelected || isExactHover ? accent.opacity(0.35) : Color.clear,
+                                  lineWidth: Design.Space.hairline)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
         }
+        .buttonStyle(.plain)
+        .padding(.horizontal, -5)
+        .onHover { hovering in
+            if hovering {
+                hoveredPID = process.pid
+                hoveredGroupID = groupID
+            } else if hoveredPID == process.pid {
+                hoveredPID = nil
+                hoveredGroupID = nil
+            }
+        }
+    }
+
+    private func compactGroupRow(_ group: ProcessAppGroup, sortKey: ProcessSortKey, accent: Color) -> some View {
+        let isHovered = hoveredGroupID == group.id
+        let isSelected = isInspectedGroup(group.id)
+
+        let value: String = {
+            switch sortKey {
+            case .cpu, .name, .pid: return formatter.unclampedPercent(group.totalCPUPercent)
+            case .memory: return formatter.memory(group.totalMemoryBytes)
+            case .gpu: return group.totalGPUPercent > 0.05 ? formatter.unclampedPercent(group.totalGPUPercent) : MetricFormatter.unavailable
+            case .energy: return formatter.processPower(group.totalPowerWatts > 0 ? group.totalPowerWatts : nil)
+            case .diskIO: return formatter.diskRate(group.totalDiskBytesPerSecond)
+            case .networkIO: return MetricFormatter.unavailable
+            }
+        }()
+        let highlight: Color = {
+            if isHovered || isSelected { return accent }
+            if sortKey == .cpu && group.totalCPUPercent >= 80 { return Design.Palette.warning }
+            if sortKey == .gpu && group.totalGPUPercent >= 25 { return accent }
+            return Design.Palette.secondaryText
+        }()
+
+        return Button {
+            withAnimation(Design.Motion.respectingAccessibility(Design.Motion.disclosure)) {
+                if isSelected {
+                    inspectedTarget = nil
+                } else {
+                    inspectedTarget = .group(id: group.id, fallback: group, sortKey: sortKey)
+                }
+            }
+        } label: {
+            HStack(spacing: 5) {
+                switch PanelAppIcon.icon(for: group.representative) {
+                case .bundle(let image):
+                    Image(nsImage: image)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: 13, height: 13)
+                case .executable:
+                    Image(systemName: "gearshape.fill")
+                        .font(.system(size: 10))
+                        .foregroundStyle(Design.Palette.tertiaryText)
+                        .frame(width: 13, height: 13)
+                }
+                Text(group.name)
+                    .font(.system(size: 11, weight: (isHovered || isSelected) ? .medium : .regular))
+                    .foregroundStyle(Design.Palette.primaryText)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                if group.processes.count > 1 {
+                    Text("×\(group.processes.count)")
+                        .font(.system(size: 9, weight: .medium).monospacedDigit())
+                        .foregroundStyle(Design.Palette.tertiaryText)
+                        .fixedSize()
+                }
+                Spacer(minLength: 4)
+                Text(value)
+                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+                    .foregroundStyle(highlight)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            .padding(.horizontal, 5)
+            .padding(.vertical, 2.5)
+            .background(
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(isHovered || isSelected ? accent.opacity(0.14) : Color.clear)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .strokeBorder(isSelected || isHovered ? accent.opacity(0.35) : Color.clear,
+                                  lineWidth: Design.Space.hairline)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, -5)
+        .onHover { hovering in
+            if hovering {
+                hoveredGroupID = group.id
+                hoveredPID = nil
+            } else if hoveredGroupID == group.id {
+                hoveredGroupID = nil
+            }
+        }
+    }
+
+    private func scrubAgeLabel(_ ageSeconds: TimeInterval) -> String {
+        let secs = Int(ageSeconds.rounded())
+        if secs <= 1 { return "现在" }
+        if secs < 60 { return "\(secs) 秒前" }
+        let mins = secs / 60
+        let rem = secs % 60
+        return rem == 0 ? "\(mins) 分钟前" : "\(mins) 分 \(rem) 秒前"
     }
 
     // MARK: - Row 4: Quiet Bottom Auxiliary Strip
@@ -956,18 +1325,27 @@ private struct AuxiliaryPill: View {
     }
 }
 
-/// Frameless live sparkline for Hero Cards — zero axes, zero labels, pure visual pulse.
+private struct SparklineScrub: Equatable {
+    let index: Int
+    let value: Double
+    let ageSeconds: TimeInterval
+}
+
+/// Frameless live sparkline for Hero Cards — zero axes at rest, interactive hover
+/// crosshair + glowing point on scrub.
 private struct HeroSparkline: View {
     let samples: SampleRing
+    let sampleInterval: TimeInterval
     let tint: Color
     let height: CGFloat
+    @Binding var scrub: SparklineScrub?
 
     var body: some View {
         GeometryReader { proxy in
             let rect = CGRect(origin: .zero, size: proxy.size)
-            let values = samples.values
-            if values.count >= 2, rect.width > 2, rect.height > 2 {
-                let points = plotPoints(values: values, in: rect)
+            let slice = Array(samples.values.suffix(40))
+            if slice.count >= 2, rect.width > 2, rect.height > 2 {
+                let points = plotPoints(values: slice, in: rect)
                 let linePath = smoothPath(points)
                 let fillPath = areaPath(linePath: linePath, points: points, bottom: rect.maxY)
                 ZStack {
@@ -978,6 +1356,38 @@ private struct HeroSparkline: View {
                         ))
                     PlotShape(linePath)
                         .stroke(tint, style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
+
+                    if let scrub, scrub.index >= 0, scrub.index < points.count {
+                        let pt = points[scrub.index]
+                        Path { path in
+                            path.move(to: CGPoint(x: pt.x, y: rect.minY))
+                            path.addLine(to: CGPoint(x: pt.x, y: rect.maxY))
+                        }
+                        .stroke(tint.opacity(0.45), style: StrokeStyle(lineWidth: 0.75))
+
+                        Circle()
+                            .fill(tint)
+                            .frame(width: 5, height: 5)
+                            .shadow(color: tint.opacity(0.55), radius: 2)
+                            .position(pt)
+                    }
+                }
+                .contentShape(Rectangle())
+                .onContinuousHover { phase in
+                    switch phase {
+                    case .active(let location):
+                        let fraction = min(max(location.x / rect.width, 0), 1)
+                        let idx = Int((fraction * CGFloat(slice.count - 1)).rounded())
+                        let clampedIdx = min(max(idx, 0), slice.count - 1)
+                        let stepsAgo = (slice.count - 1) - clampedIdx
+                        scrub = SparklineScrub(
+                            index: clampedIdx,
+                            value: Double(min(max(slice[clampedIdx], 0), 1)),
+                            ageSeconds: Double(stepsAgo) * max(sampleInterval, 1)
+                        )
+                    case .ended:
+                        scrub = nil
+                    }
                 }
             } else {
                 Rectangle()
@@ -991,12 +1401,11 @@ private struct HeroSparkline: View {
     }
 
     private func plotPoints(values: [Float], in rect: CGRect) -> [CGPoint] {
-        let slice = values.suffix(40)
-        let count = slice.count
+        let count = values.count
         let stepX = rect.width / CGFloat(max(count - 1, 1))
         let padY: CGFloat = 1.5
         let usableH = max(rect.height - padY * 2, 1)
-        return slice.enumerated().map { idx, raw in
+        return values.enumerated().map { idx, raw in
             let clamped = CGFloat(min(max(raw, 0), 1))
             return CGPoint(x: CGFloat(idx) * stepX,
                            y: rect.maxY - padY - clamped * usableH)

@@ -193,7 +193,7 @@ public final class PanelController: NSObject, NSWindowDelegate {
         window.delegate = self
         // Escape is handled here as well as by the key monitor, so it still works if
         // the panel is key but the monitor is not installed.
-        window.onCancel = { [weak self] in self?.hide() }
+        window.onCancel = { [weak self] in self?.handleEscapeKey() }
         self.layout = layout
         self.window = window
         return window
@@ -461,6 +461,13 @@ public final class PanelController: NSObject, NSWindowDelegate {
         hide()
     }
 
+    private func handleEscapeKey() {
+        if let consumed = layout?.handleEscape?(), consumed {
+            return
+        }
+        hide()
+    }
+
     // MARK: Dismissal
 
     private func installDismissMonitors() {
@@ -470,17 +477,26 @@ public final class PanelController: NSObject, NSWindowDelegate {
         // global one covers the far more common case where it has not, and only exists
         // when the app is already trusted for accessibility — this never prompts for a
         // permission.
-        if let escape = NSEvent.addLocalMonitorForEvents(matching: [.keyDown], handler: { [weak self] event in
-            guard event.keyCode == Self.escapeKeyCode else { return event }
-            Task { @MainActor in self?.hide() }
-            return nil
+        if let localKey = NSEvent.addLocalMonitorForEvents(matching: [.keyDown], handler: { [weak self] event in
+            if event.keyCode == Self.escapeKeyCode {
+                Task { @MainActor in self?.handleEscapeKey() }
+                return nil
+            }
+            let modifiers = event.modifierFlags.intersection([.command, .control, .option])
+            if modifiers.isEmpty,
+               let chars = event.charactersIgnoringModifiers?.lowercased(),
+               let self,
+               self.layout?.handleShortcutKey?(chars) == true {
+                return nil
+            }
+            return event
         }) {
-            monitors.append(escape)
+            monitors.append(localKey)
         }
         if AXIsProcessTrusted(),
            let escape = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown], handler: { [weak self] event in
                guard event.keyCode == Self.escapeKeyCode else { return }
-               Task { @MainActor in self?.hide() }
+               Task { @MainActor in self?.handleEscapeKey() }
            }) {
             monitors.append(escape)
         }
