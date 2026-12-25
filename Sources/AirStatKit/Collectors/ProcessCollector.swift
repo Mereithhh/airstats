@@ -1,4 +1,5 @@
 import Foundation
+import IOKit
 
 /// Per-process CPU, memory, threads, I/O and power.
 ///
@@ -46,6 +47,8 @@ public final class ProcessCollector: MetricSource {
     }
 
     private var baselines: [pid_t: Baseline] = [:]
+    /// Previous accumulated GPU time (nanoseconds) per PID from IOAccelerator user clients.
+    private var gpuBaselines: [pid_t: UInt64] = [:]
     private var generation: UInt64 = 0
     private var userNames: [uid_t: String] = [:]
     /// Mach absolute time ticks to seconds; fixed for the life of the process.
@@ -69,6 +72,7 @@ public final class ProcessCollector: MetricSource {
         pathBuffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
         candidates.reserveCapacity(1024)
         baselines.removeAll(keepingCapacity: true)
+        gpuBaselines.removeAll(keepingCapacity: true)
         generation = 0
         threadZoneReadable = true
     }
@@ -79,6 +83,7 @@ public final class ProcessCollector: MetricSource {
             host = 0
         }
         baselines = [:]
+        gpuBaselines = [:]
         userNames = [:]
         pidBuffer = []
         ownPIDBuffer = []
@@ -109,7 +114,27 @@ public final class ProcessCollector: MetricSource {
         // process's whole lifetime of CPU by one interval would rank long-running
         // daemons at thousands of percent.
         let rebaselining = context.isFirstSample || context.didWakeFromSleep || context.elapsed <= 0.001
-        if context.didWakeFromSleep { baselines.removeAll(keepingCapacity: true) }
+        if context.didWakeFromSleep {
+            baselines.removeAll(keepingCapacity: true)
+            gpuBaselines.removeAll(keepingCapacity: true)
+        }
+
+        // Collect per-process GPU accumulated nanoseconds from IOAccelerator user clients.
+        let gpuClients = samplePerProcessGPUTime()
+        var gpuPercentages: [pid_t: Double] = [:]
+        if !rebaselining, context.elapsed > 0.001 {
+            let elapsedNs = context.elapsed * 1_000_000_000
+            for (pid, entry) in gpuClients {
+                if let prev = gpuBaselines[pid], entry.accumulatedNs >= prev {
+                    let delta = Double(entry.accumulatedNs - prev)
+                    let pct = (delta / elapsedNs) * 100
+                    if pct > 0.005 {
+                        gpuPercentages[pid] = pct
+                    }
+                }
+            }
+        }
+        gpuBaselines = gpuClients.mapValues(\.accumulatedNs)
 
         generation &+= 1
         candidates.removeAll(keepingCapacity: true)
@@ -168,23 +193,51 @@ public final class ProcessCollector: MetricSource {
         candidates.sort { $0.cpuPercent > $1.cpuPercent }
 
         var rows: [ProcessRow] = []
-        rows.reserveCapacity(Self.rowLimit + Self.memoryRowLimit)
+        var includedPIDs = Set<pid_t>()
+        rows.reserveCapacity(Self.rowLimit + Self.memoryRowLimit + 10)
         for candidate in candidates.prefix(Self.rowLimit) {
-            if let row = buildRow(candidate, elapsed: context.elapsed) { rows.append(row) }
+            if let row = buildRow(candidate, elapsed: context.elapsed,
+                                  gpuPercent: gpuPercentages[candidate.pid]) {
+                rows.append(row)
+                includedPIDs.insert(row.pid)
+            }
         }
 
-        // Rows stay in CPU order end to end: the memory picks all sit below the CPU
-        // cut by construction, and are re-sorted among themselves so the tail of the
-        // list is ordered the same way as its head.
         if candidates.count > Self.rowLimit {
             candidates[Self.rowLimit...].sort { $0.residentBytes > $1.residentBytes }
             let tailEnd = min(candidates.count, Self.rowLimit + Self.memoryCandidateLimit)
             var tail = candidates[Self.rowLimit..<tailEnd]
-                .compactMap { buildRow($0, elapsed: context.elapsed) }
+                .compactMap { buildRow($0, elapsed: context.elapsed,
+                                       gpuPercent: gpuPercentages[$0.pid]) }
             tail.sort { $0.memoryBytes > $1.memoryBytes }
             tail.removeLast(max(0, tail.count - Self.memoryRowLimit))
             tail.sort { $0.cpuPercent > $1.cpuPercent }
-            rows.append(contentsOf: tail)
+            for row in tail {
+                rows.append(row)
+                includedPIDs.insert(row.pid)
+            }
+        }
+
+        // Ensure top GPU consumers (including system daemons like WindowServer whose
+        // `proc_pidinfo` may be inaccessible to non-root) are always represented.
+        let topGPU = gpuPercentages
+            .filter { !includedPIDs.contains($0.key) }
+            .sorted { $0.value > $1.value }
+            .prefix(10)
+        for (pid, gpuPct) in topGPU {
+            if let existing = candidates.first(where: { $0.pid == pid }),
+               let row = buildRow(existing, elapsed: context.elapsed, gpuPercent: gpuPct) {
+                rows.append(row)
+                includedPIDs.insert(pid)
+            } else if let fallbackName = gpuClients[pid]?.name, !fallbackName.isEmpty {
+                let path = resolvePath(for: pid)
+                rows.append(ProcessRow(pid: pid,
+                                       name: fallbackName,
+                                       executablePath: path,
+                                       gpuPercent: gpuPct,
+                                       isAppleSignedSystem: path.map(Self.isSystemPath) ?? false))
+                includedPIDs.insert(pid)
+            }
         }
 
         // `totalThreads` only covers processes this uid may inspect, which is ~60% of
@@ -228,7 +281,8 @@ public final class ProcessCollector: MetricSource {
 
     /// Second pass, run only for the rows that will actually be displayed: names,
     /// paths and rusage cost roughly as much again as ranking every process did.
-    private func buildRow(_ candidate: Candidate, elapsed: TimeInterval) -> ProcessRow? {
+    private func buildRow(_ candidate: Candidate, elapsed: TimeInterval,
+                          gpuPercent: Double? = nil) -> ProcessRow? {
         var all = proc_taskallinfo()
         let size = Int32(MemoryLayout<proc_taskallinfo>.size)
         let read = withUnsafeMutablePointer(to: &all) {
@@ -306,7 +360,77 @@ public final class ProcessCollector: MetricSource {
                           diskReadBytesPerSecond: readRate,
                           diskWriteBytesPerSecond: writeRate,
                           powerWatts: watts,
+                          gpuPercent: gpuPercent,
                           isAppleSignedSystem: path.map(Self.isSystemPath) ?? false)
+    }
+
+    private func resolvePath(for pid: pid_t) -> String? {
+        let len = pathBuffer.withUnsafeMutableBufferPointer {
+            proc_pidpath(pid, $0.baseAddress, UInt32($0.count))
+        }
+        guard len > 0 else { return nil }
+        return pathBuffer.withUnsafeMutableBufferPointer { String(cString: $0.baseAddress!) }
+    }
+
+    private struct GPUClientAccum {
+        var name: String
+        var accumulatedNs: UInt64
+    }
+
+    /// Reads per-process GPU accumulated nanoseconds from Apple Silicon / macOS
+    /// `IOAccelerator` child user clients (`AGXDeviceUserClient`) without root.
+    private func samplePerProcessGPUTime() -> [pid_t: GPUClientAccum] {
+        var result: [pid_t: GPUClientAccum] = [:]
+        var accelIter: io_iterator_t = 0
+        guard let matching = IOServiceMatching("IOAccelerator"),
+              IOServiceGetMatchingServices(kIOMainPortDefault, matching, &accelIter) == KERN_SUCCESS
+        else { return result }
+        defer { IOObjectRelease(accelIter) }
+
+        while case let accel = IOIteratorNext(accelIter), accel != 0 {
+            defer { IOObjectRelease(accel) }
+            var childIter: io_iterator_t = 0
+            guard IORegistryEntryGetChildIterator(accel, kIOServicePlane, &childIter) == KERN_SUCCESS
+            else { continue }
+            defer { IOObjectRelease(childIter) }
+
+            while case let client = IOIteratorNext(childIter), client != 0 {
+                defer { IOObjectRelease(client) }
+                guard let creatorRef = IORegistryEntryCreateCFProperty(
+                    client, "IOUserClientCreator" as CFString, kCFAllocatorDefault, 0
+                ) else { continue }
+                let creator = creatorRef.takeRetainedValue() as? String ?? ""
+                guard let (pid, name) = Self.parseUserClientCreator(creator) else { continue }
+
+                var totalNs: UInt64 = 0
+                if let usageRef = IORegistryEntryCreateCFProperty(
+                    client, "AppUsage" as CFString, kCFAllocatorDefault, 0
+                ), let entries = usageRef.takeRetainedValue() as? [[String: Any]] {
+                    for entry in entries {
+                        if let ns = (entry["accumulatedGPUTime"] as? NSNumber)?.uint64Value {
+                            totalNs &+= ns
+                        }
+                    }
+                }
+                if var existing = result[pid] {
+                    existing.accumulatedNs &+= totalNs
+                    result[pid] = existing
+                } else {
+                    result[pid] = GPUClientAccum(name: name, accumulatedNs: totalNs)
+                }
+            }
+        }
+        return result
+    }
+
+    /// Parses `"pid 430, WindowServer"` -> `(430, "WindowServer")`.
+    private static func parseUserClientCreator(_ creator: String) -> (pid_t, String)? {
+        guard creator.hasPrefix("pid ") else { return nil }
+        let rest = creator.dropFirst(4)
+        guard let comma = rest.firstIndex(of: ",") else { return nil }
+        guard let pid = pid_t(rest[..<comma].trimmingCharacters(in: .whitespaces)) else { return nil }
+        let name = rest[rest.index(after: comma)...].trimmingCharacters(in: .whitespaces)
+        return (pid, name)
     }
 
     /// Approximated from the executable's location rather than its signature: verifying

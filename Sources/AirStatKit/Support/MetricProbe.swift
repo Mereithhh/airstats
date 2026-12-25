@@ -274,14 +274,26 @@ public enum MetricProbe {
 
     private static func describeProcesses(_ s: ProcessSnapshot) -> [String] {
         var lines = ["\(s.totalProcessCount) processes / \(s.totalThreadCount) threads"]
-        lines.append("  PID     CPU%    MEM        THR  NAME")
+        lines.append("  PID     CPU%    GPU%    MEM        THR  NAME")
         for process in s.processes.prefix(12) {
-            lines.append("  " + String(format: "%-7d %6.1f  %-9s %4d  %@",
+            let gpuStr = process.gpuPercent.map { String(format: "%6.1f", $0) } ?? "     —"
+            lines.append("  " + String(format: "%-7d %6.1f  %@  %-9s %4d  %@",
                                        process.pid,
                                        process.cpuPercent,
+                                       gpuStr,
                                        (fmt.bytes(process.memoryBytes) as NSString).utf8String!,
                                        process.threadCount,
                                        process.name))
+        }
+        let topGPU = s.processes.filter { ($0.gpuPercent ?? 0) > 0 }.sorted { ($0.gpuPercent ?? 0) > ($1.gpuPercent ?? 0) }
+        if !topGPU.isEmpty {
+            lines.append("  top GPU:")
+            for process in topGPU.prefix(5) {
+                lines.append("    " + String(format: "%-7d %6.1f%%  %@",
+                                             process.pid,
+                                             process.gpuPercent ?? 0,
+                                             process.name))
+            }
         }
         return lines
     }

@@ -341,11 +341,11 @@ public struct PanelSettings: Sendable, Codable, Equatable {
     /// What Top Processes ranks by, picked in the module itself.
     public var processSort: ProcessSortKey
 
-    public static let width: Double = 420
-    /// Previously `processRowCount`.
-    public static let processRowCount = 4
-    /// Instant culprit ranking across CPU, memory, disk and energy.
-    public static let processSortOptions: [ProcessSortKey] = [.cpu, .memory, .diskIO, .energy]
+    public static let width: Double = 660
+    /// Top rows shown per column in the 3-column CPU / Memory / GPU leaderboard.
+    public static let processRowCount = 5
+    /// Instant culprit ranking across CPU, memory, GPU, disk and energy.
+    public static let processSortOptions: [ProcessSortKey] = [.cpu, .memory, .gpu, .diskIO, .energy]
 
     public init(collapsedModules: Set<PanelModule> = PanelSettings.defaultCollapsed,
                 showsHistoryChart: Bool = true,

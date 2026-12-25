@@ -579,12 +579,13 @@ public struct ThermalSnapshot: Sendable, Equatable {
 // MARK: - Processes
 
 public enum ProcessSortKey: String, Sendable, Equatable, Hashable, Codable, CaseIterable {
-    case cpu, memory, energy, diskIO, networkIO, name, pid
+    case cpu, memory, gpu, energy, diskIO, networkIO, name, pid
 
     public var label: String {
         switch self {
         case .cpu: return "CPU"
         case .memory: return "内存"
+        case .gpu: return "GPU"
         case .energy: return "能耗"
         case .diskIO: return "磁盘"
         case .networkIO: return "网络"
@@ -613,13 +614,17 @@ public struct ProcessRow: Sendable, Equatable, Hashable, Identifiable {
     /// Average power over the last interval, from the kernel's per-process energy
     /// counter. Watts rather than Activity Monitor's unitless Energy Impact.
     public var powerWatts: Double?
+    /// Per-process GPU time share over the last interval (0...100+), derived from
+    /// IOAccelerator/AGXDeviceUserClient `AppUsage.accumulatedGPUTime` without root.
+    public var gpuPercent: Double?
     public var isAppleSignedSystem: Bool
 
     public init(pid: Int32, parentPID: Int32 = 0, name: String, executablePath: String? = nil,
                 bundleIdentifier: String? = nil, cpuPercent: Double = 0, memoryBytes: UInt64 = 0,
                 threadCount: Int = 0, userName: String? = nil, startTime: Date? = nil,
                 diskReadBytesPerSecond: Double? = nil, diskWriteBytesPerSecond: Double? = nil,
-                powerWatts: Double? = nil, isAppleSignedSystem: Bool = false) {
+                powerWatts: Double? = nil, gpuPercent: Double? = nil,
+                isAppleSignedSystem: Bool = false) {
         self.pid = pid
         self.parentPID = parentPID
         self.name = name
@@ -633,6 +638,7 @@ public struct ProcessRow: Sendable, Equatable, Hashable, Identifiable {
         self.diskReadBytesPerSecond = diskReadBytesPerSecond
         self.diskWriteBytesPerSecond = diskWriteBytesPerSecond
         self.powerWatts = powerWatts
+        self.gpuPercent = gpuPercent
         self.isAppleSignedSystem = isAppleSignedSystem
     }
 }

@@ -285,17 +285,18 @@ public enum SnapshotFixtures {
     }
 
     public static func processes(topCPU: Double = 46.2) -> ProcessSnapshot {
-        // Disk and power do not follow CPU, so each sort puts a different process on
-        // top: mds_stores indexing leads Disk, WindowServer driving the display leads
-        // Energy.
-        let names: [(String, Double, UInt64, Int, Double, Double)] = [
-            ("Xcode", topCPU, 4_284_432_384, 41, 2_400_000, topCPU * 0.021),
-            ("kernel_task", topCPU * 0.42, 1_842_216_960, 612, 1_100_000, topCPU * 0.012),
-            ("WindowServer", topCPU * 0.31, 968_884_224, 28, 40_000, topCPU * 0.034),
-            ("Google Chrome Helper (Renderer)", topCPU * 0.24, 742_391_808, 22, 320_000, topCPU * 0.009),
-            ("swift-frontend", topCPU * 0.19, 1_284_046_848, 9, 8_600_000, topCPU * 0.007),
-            ("Music", topCPU * 0.08, 412_663_808, 17, 180_000, topCPU * 0.002),
-            ("mds_stores", topCPU * 0.05, 186_646_528, 11, 31_000_000, topCPU * 0.001),
+        // Disk, GPU and power do not follow CPU, so each sort puts a different process on
+        // top: mds_stores indexing leads Disk, WindowServer leads GPU & Energy.
+        let names: [(String, Double, UInt64, Int, Double, Double, Double?)] = [
+            ("Xcode", topCPU, 4_284_432_384, 41, 2_400_000, topCPU * 0.021, 6.4),
+            ("kernel_task", topCPU * 0.42, 1_842_216_960, 612, 1_100_000, topCPU * 0.012, nil),
+            ("WindowServer", topCPU * 0.31, 968_884_224, 28, 40_000, topCPU * 0.034, 24.8),
+            ("Google Chrome Helper (Renderer)", topCPU * 0.24, 742_391_808, 22, 320_000, topCPU * 0.009, 14.2),
+            ("swift-frontend", topCPU * 0.19, 1_284_046_848, 9, 8_600_000, topCPU * 0.007, nil),
+            ("Music", topCPU * 0.08, 412_663_808, 17, 180_000, topCPU * 0.002, 2.1),
+            ("mds_stores", topCPU * 0.05, 186_646_528, 11, 31_000_000, topCPU * 0.001, nil),
+            ("Antigravity Helper", topCPU * 0.16, 1_120_403_456, 34, 620_000, topCPU * 0.014, 9.6),
+            ("ComfyUI / Python", topCPU * 0.12, 2_415_919_104, 18, 1_500_000, topCPU * 0.019, 18.5),
         ]
         return ProcessSnapshot(
             processes: names.enumerated().map { index, entry in
@@ -306,7 +307,8 @@ public enum SnapshotFixtures {
                            startTime: referenceDate.addingTimeInterval(-3_600),
                            diskReadBytesPerSecond: entry.4 * 0.7,
                            diskWriteBytesPerSecond: entry.4 * 0.3,
-                           powerWatts: entry.5)
+                           powerWatts: entry.5,
+                           gpuPercent: entry.6)
             },
             totalProcessCount: 648,
             totalThreadCount: 2_314

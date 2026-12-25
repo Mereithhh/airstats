@@ -505,6 +505,7 @@ extension PanelModuleView {
             switch sortKey {
             case .cpu: return a.cpuPercent > b.cpuPercent
             case .memory: return a.memoryBytes > b.memoryBytes
+            case .gpu: return (a.gpuPercent ?? 0) > (b.gpuPercent ?? 0)
             case .energy: return (a.powerWatts ?? 0) > (b.powerWatts ?? 0)
             case .diskIO: return diskTotal(a) > diskTotal(b)
             case .networkIO, .name: return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
@@ -573,6 +574,7 @@ extension PanelModuleView {
         switch sortKey {
         case .cpu, .name, .pid: return formatter.unclampedPercent(process.cpuPercent)
         case .memory: return formatter.memory(process.memoryBytes)
+        case .gpu: return process.gpuPercent.map { formatter.unclampedPercent($0) } ?? MetricFormatter.unavailable
         case .energy: return formatter.processPower(process.powerWatts)
         case .diskIO: return formatter.diskRate(diskTotal(process))
         case .networkIO: return MetricFormatter.unavailable
