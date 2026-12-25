@@ -325,14 +325,54 @@ public enum PanelModule: String, Sendable, Codable, CaseIterable, Equatable, Has
     public var symbolName: String { requiredSource.symbolName }
 }
 
+/// Configurable pills shown in the bottom auxiliary strip of the 660pt cockpit.
+public enum AuxiliaryPillKind: String, Sendable, Codable, CaseIterable, Equatable, Hashable, Identifiable {
+    case thermal
+    case network
+    case powerCost
+    case fan
+    case vpnIP
+    case diskIO
+    case loadAvg
+    case accessories
+    case battery
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .thermal: return "温度"
+        case .network: return "实时网速"
+        case .powerCost: return "整机功耗与电费"
+        case .fan: return "风扇转速"
+        case .vpnIP: return "VPN / 局域网 IP"
+        case .diskIO: return "磁盘读写"
+        case .loadAvg: return "系统负载"
+        case .accessories: return "外设电量"
+        case .battery: return "电池电量"
+        }
+    }
+
+    public var symbolName: String {
+        switch self {
+        case .thermal: return "thermometer.medium"
+        case .network: return "network"
+        case .powerCost: return "bolt.fill"
+        case .fan: return "fanblades.fill"
+        case .vpnIP: return "lock.shield"
+        case .diskIO: return "arrow.up.arrow.down"
+        case .loadAvg: return "gauge.with.dots.needle.33percent"
+        case .accessories: return "airpodspro"
+        case .battery: return "battery.100"
+        }
+    }
+
+    public static let defaultEnabled: [AuxiliaryPillKind] = [
+        .thermal, .network, .powerCost, .fan, .vpnIP, .battery,
+    ]
+}
+
 /// What the panel remembers between openings.
-///
-/// The panel used to be configurable — module order, which modules were on, width,
-/// process row count and sort, sparklines, focus behaviour. All of it is gone: the
-/// panel is a glance surface reached by one click, and a settings pane with eight
-/// controls governing it was more configuration than the surface earns. What remains
-/// is state the user sets in the panel itself, by clicking a heading or a process
-/// sort, rather than by opening a window.
 public struct PanelSettings: Sendable, Codable, Equatable {
     /// Modules the user has collapsed to just their summary row.
     public var collapsedModules: Set<PanelModule>
@@ -340,25 +380,43 @@ public struct PanelSettings: Sendable, Codable, Equatable {
     public var showsHistoryChart: Bool
     /// What Top Processes ranks by, picked in the module itself.
     public var processSort: ProcessSortKey
+    /// Enabled capsules in the bottom auxiliary bar (in display order).
+    public var auxiliaryPills: [AuxiliaryPillKind]
 
     public static let width: Double = 660
     /// Top rows shown per column in the 3-column CPU / Memory / GPU leaderboard.
     public static let processRowCount = 5
+    /// Expanded row count when user clicks "Top 10" in the leaderboard header.
+    public static let expandedProcessRowCount = 10
     /// Instant culprit ranking across CPU, memory, GPU, disk and energy.
     public static let processSortOptions: [ProcessSortKey] = [.cpu, .memory, .gpu, .diskIO, .energy]
 
+    public static let heroModules: Set<PanelModule> = [.cpu, .memory, .gpu, .disk]
+    public static let auxiliaryModules: Set<PanelModule> = [.thermal, .network, .battery, .system]
+
     public init(collapsedModules: Set<PanelModule> = PanelSettings.defaultCollapsed,
                 showsHistoryChart: Bool = true,
-                processSort: ProcessSortKey = .cpu) {
+                processSort: ProcessSortKey = .cpu,
+                auxiliaryPills: [AuxiliaryPillKind] = AuxiliaryPillKind.defaultEnabled) {
         self.collapsedModules = collapsedModules
         self.showsHistoryChart = showsHistoryChart
         self.processSort = Self.processSortOptions.contains(processSort) ? processSort : .cpu
+        self.auxiliaryPills = auxiliaryPills
     }
 
-    /// Toggles a single module's expanded detail drawer independently.
-    public func collapsedModules(toggling module: PanelModule) -> Set<PanelModule> {
+    /// Toggles one module's expanded detail drawer. When `exclusive` is true (default),
+    /// expanding a hero card collapses sibling hero drawers and expanding a bottom
+    /// auxiliary pill collapses sibling bottom drawers so the cockpit fits in one screen.
+    public func collapsedModules(toggling module: PanelModule, exclusive: Bool = true) -> Set<PanelModule> {
         var next = collapsedModules
         if next.contains(module) {
+            if exclusive {
+                if Self.heroModules.contains(module) {
+                    next.formUnion(Self.heroModules)
+                } else if Self.auxiliaryModules.contains(module) {
+                    next.formUnion(Self.auxiliaryModules)
+                }
+            }
             next.remove(module)
         } else {
             next.insert(module)
@@ -366,30 +424,25 @@ public struct PanelSettings: Sendable, Codable, Equatable {
         return next
     }
 
-    /// Detail drawers start closed because CPU + Memory hero cards, per-core grid,
-    /// 2x2 secondary grid, and Top Processes are already visible at a glance on the cockpit.
+    /// Detail drawers start closed because the 4 Hero cards and 3-column Process
+    /// Leaderboard are already visible at a glance on the cockpit.
     public static let defaultCollapsed: Set<PanelModule> = Set(PanelModule.allCases)
 
-    /// Every module, in declaration order. Was a stored order plus an enabled set;
-    /// with the ordering and toggling UI gone there is one canonical arrangement, and
-    /// a new release's modules appear without a stored order having to be migrated.
+    /// Every module, in declaration order.
     public var visibleModules: [PanelModule] { PanelModule.allCases }
 
-    /// `processSort` rather than the old `processSortKey`, which files from before the
-    /// panel pane was removed may still carry with a key this list no longer offers.
     private enum CodingKeys: String, CodingKey {
-        case collapsedModules, showsHistoryChart, processSort
+        case collapsedModules, showsHistoryChart, processSort, auxiliaryPills
     }
 
-    /// Decoded leniently, and settings files written before the panel pane was removed
-    /// still load: the keys they carry for order, width and the rest are simply not
-    /// read, and an unknown key has never been an error here.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         collapsedModules = c.value(.collapsedModules, or: PanelSettings.defaultCollapsed)
         showsHistoryChart = c.value(.showsHistoryChart, or: true)
         let sort = c.value(.processSort, or: ProcessSortKey.cpu)
         processSort = Self.processSortOptions.contains(sort) ? sort : .cpu
+        let pills = c.value(.auxiliaryPills, or: AuxiliaryPillKind.defaultEnabled)
+        auxiliaryPills = pills.isEmpty ? AuxiliaryPillKind.defaultEnabled : pills
     }
 }
 

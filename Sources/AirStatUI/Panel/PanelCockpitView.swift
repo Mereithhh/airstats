@@ -22,16 +22,22 @@ struct PanelCockpitView: View {
 
     // Progressive-disclosure interaction state (zero background overhead)
     @State private var groupByApp = false
+    @State private var showMoreProcesses = false
     @State private var hoveredPID: Int32?
     @State private var hoveredGroupID: String?
     @State private var inspectedTarget: ProcessInspectionTarget?
     @State private var cpuScrub: SparklineScrub?
     @State private var gpuScrub: SparklineScrub?
     @State private var showPowerCostDrawer = false
+    @State private var showPillPicker = false
     @State private var editingTariffInline = false
     @State private var inlineRateText = ""
     @State private var inlineCurrencyText = ""
     @State private var powerCostRange: HistoryRange?
+
+    private var activeProcessRowLimit: Int {
+        showMoreProcesses ? PanelSettings.expandedProcessRowCount : PanelSettings.processRowCount
+    }
 
     private var formatter: MetricFormatter {
         MetricFormatter(settings: settings.settings.general)
@@ -43,15 +49,27 @@ struct PanelCockpitView: View {
     }
 
     private func toggle(_ module: PanelModule) {
+        let exclusive = !NSEvent.modifierFlags.contains(.shift)
+        if PanelSettings.auxiliaryModules.contains(module), exclusive, showPowerCostDrawer {
+            showPowerCostDrawer = false
+            editingTariffInline = false
+        }
         if let coordinate = layout?.toggleModule {
             coordinate(module)
             return
         }
         withAnimation(Design.Motion.respectingAccessibility(Design.Motion.disclosure)) {
             settings.update { s in
-                s.panel.collapsedModules = s.panel.collapsedModules(toggling: module)
+                s.panel.collapsedModules = s.panel.collapsedModules(toggling: module, exclusive: exclusive)
             }
         }
+    }
+
+    private func collapseAuxiliaryModuleDrawers() {
+        let current = settings.settings.panel.collapsedModules
+        let next = current.union(PanelSettings.auxiliaryModules)
+        guard next != current else { return }
+        settings.update { $0.panel.collapsedModules = next }
     }
 
     private var showsBattery: Bool {
@@ -137,6 +155,7 @@ struct PanelCockpitView: View {
                 cpuScrub = nil
                 gpuScrub = nil
                 editingTariffInline = false
+                showPillPicker = false
             } else {
                 wireKeyboardHandlers()
             }
@@ -145,6 +164,10 @@ struct PanelCockpitView: View {
 
     private func wireKeyboardHandlers() {
         layout?.handleEscape = {
+            if showPillPicker {
+                showPillPicker = false
+                return true
+            }
             if editingTariffInline {
                 editingTariffInline = false
                 return true
@@ -178,6 +201,11 @@ struct PanelCockpitView: View {
                 withAnimation(Design.Motion.respectingAccessibility(Design.Motion.hover)) {
                     groupByApp.toggle()
                     inspectedTarget = nil
+                }
+                return true
+            case "e":
+                withAnimation(Design.Motion.respectingAccessibility(Design.Motion.disclosure)) {
+                    showMoreProcesses.toggle()
                 }
                 return true
             default:
@@ -224,7 +252,9 @@ struct PanelCockpitView: View {
         let activeTint = Design.Palette.loadTint(for: busy, base: baseTint)
         let expanded = isExpanded(.cpu)
 
-        return CockpitCardButton(isSelected: expanded, accent: activeTint, action: { toggle(.cpu) }) {
+        return CockpitCardButton(isSelected: expanded, accent: activeTint,
+                                 ambientGlow: activeTint, shortcutHint: "1",
+                                 action: { toggle(.cpu) }) {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 5) {
                     Circle().fill(activeTint).frame(width: 6.5, height: 6.5)
@@ -239,7 +269,7 @@ struct PanelCockpitView: View {
                 }
 
                 Text(cpu.map { formatter.percent($0.total.busy) } ?? MetricFormatter.unavailable)
-                    .font(.system(size: 22, weight: .semibold).monospacedDigit())
+                    .font(.system(size: 23.5, weight: .semibold).monospacedDigit())
                     .foregroundStyle(busy >= 0.88 ? Design.Palette.critical : Design.Palette.primaryText)
                     .lineLimit(1)
                     .contentTransition(.numericText())
@@ -248,7 +278,7 @@ struct PanelCockpitView: View {
                     samples: engine.history[.cpuTotal],
                     sampleInterval: engine.history.sampleInterval,
                     tint: activeTint,
-                    height: 20,
+                    height: 22,
                     scrub: $cpuScrub
                 )
 
@@ -283,13 +313,20 @@ struct PanelCockpitView: View {
         }()
         let expanded = isExpanded(.memory)
 
-        return CockpitCardButton(isSelected: expanded, accent: pressureTint, action: { toggle(.memory) }) {
+        return CockpitCardButton(isSelected: expanded, accent: pressureTint,
+                                 ambientGlow: pressureTint, shortcutHint: "2",
+                                 action: { toggle(.memory) }) {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 5) {
                     Circle().fill(pressureTint).frame(width: 6.5, height: 6.5)
                     Text("内存")
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(Design.Palette.secondaryText)
+                    if let memory {
+                        Text(formatter.percent(memory.usedFraction))
+                            .font(.system(size: 10, weight: .medium).monospacedDigit())
+                            .foregroundStyle(Design.Palette.tertiaryText)
+                    }
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right")
                         .font(.system(size: 8.5, weight: .semibold))
@@ -298,7 +335,7 @@ struct PanelCockpitView: View {
                 }
 
                 Text(memory.map { formatter.memory($0.usedBytes) } ?? MetricFormatter.unavailable)
-                    .font(.system(size: 22, weight: .semibold).monospacedDigit())
+                    .font(.system(size: 23.5, weight: .semibold).monospacedDigit())
                     .foregroundStyle(memory?.memoryPressure == .critical
                                      ? Design.Palette.critical : Design.Palette.primaryText)
                     .lineLimit(1)
@@ -310,13 +347,13 @@ struct PanelCockpitView: View {
                         StackedCompositionBar(CompositionSegment.memory(memory),
                                               format: .memoryBytes,
                                               title: "内存分布",
-                                              barHeight: 6,
+                                              barHeight: 7,
                                               showsLegend: false)
                     } else {
-                        Color.clear.frame(height: 6)
+                        Color.clear.frame(height: 7)
                     }
                 }
-                .frame(height: 20, alignment: .center)
+                .frame(height: 22, alignment: .center)
 
                 if let memory {
                     Text("共 \(formatter.memory(memory.totalBytes)) · \(memory.memoryPressure.label)")
@@ -342,7 +379,9 @@ struct PanelCockpitView: View {
         let activeTint = Design.Palette.loadTint(for: util, base: baseTint)
         let expanded = isExpanded(.gpu)
 
-        return CockpitCardButton(isSelected: expanded, accent: activeTint, action: { toggle(.gpu) }) {
+        return CockpitCardButton(isSelected: expanded, accent: activeTint,
+                                 ambientGlow: activeTint, shortcutHint: "3",
+                                 action: { toggle(.gpu) }) {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 5) {
                     Circle().fill(activeTint).frame(width: 6.5, height: 6.5)
@@ -357,7 +396,7 @@ struct PanelCockpitView: View {
                 }
 
                 Text(gpu?.utilization.map { formatter.percent($0) } ?? MetricFormatter.unavailable)
-                    .font(.system(size: 22, weight: .semibold).monospacedDigit())
+                    .font(.system(size: 23.5, weight: .semibold).monospacedDigit())
                     .foregroundStyle(util >= 0.88 ? Design.Palette.critical : Design.Palette.primaryText)
                     .lineLimit(1)
                     .contentTransition(.numericText())
@@ -366,7 +405,7 @@ struct PanelCockpitView: View {
                     samples: engine.history[.gpuUtilization],
                     sampleInterval: engine.history.sampleInterval,
                     tint: activeTint,
-                    height: 20,
+                    height: 22,
                     scrub: $gpuScrub
                 )
 
@@ -405,6 +444,7 @@ struct PanelCockpitView: View {
         let expanded = isExpanded(.disk)
 
         return CockpitCardButton(isSelected: expanded, accent: alertTint ?? Design.Palette.secondaryText,
+                                 ambientGlow: alertTint, shortcutHint: "4",
                                  action: { toggle(.disk) }) {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 5) {
@@ -422,16 +462,16 @@ struct PanelCockpitView: View {
                 }
 
                 Text(root.map { formatter.storage($0.availableBytes) } ?? MetricFormatter.unavailable)
-                    .font(.system(size: 22, weight: .semibold).monospacedDigit())
+                    .font(.system(size: 23.5, weight: .semibold).monospacedDigit())
                     .foregroundStyle(alertTint ?? Design.Palette.primaryText)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
                     .contentTransition(.numericText())
 
                 VStack(alignment: .leading, spacing: 0) {
-                    CapacityBar(fraction: usedFrac, tint: barTint, height: 6)
+                    CapacityBar(fraction: usedFrac, tint: barTint, height: 7)
                 }
-                .frame(height: 20, alignment: .center)
+                .frame(height: 22, alignment: .center)
 
                 if let root {
                     Text("已用 \(formatter.percent(root.usedFraction)) · 共 \(formatter.storage(root.totalBytes))")
@@ -470,6 +510,7 @@ struct PanelCockpitView: View {
                     }
                 }
                 Spacer(minLength: 4)
+                processCountToggle
                 processModeToggle
             }
             .padding(.horizontal, Design.Space.xs)
@@ -496,6 +537,27 @@ struct PanelCockpitView: View {
             }
             .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private var processCountToggle: some View {
+        Button {
+            withAnimation(Design.Motion.respectingAccessibility(Design.Motion.disclosure)) {
+                showMoreProcesses.toggle()
+            }
+        } label: {
+            Text(showMoreProcesses ? "Top 10" : "Top 5")
+                .font(.system(size: 9.5, weight: .medium).monospacedDigit())
+                .foregroundStyle(showMoreProcesses ? Design.Palette.primaryText : Design.Palette.tertiaryText)
+                .padding(.horizontal, 6.5)
+                .padding(.vertical, 2.5)
+                .background(
+                    RoundedRectangle(cornerRadius: 5.5, style: .continuous)
+                        .fill(showMoreProcesses ? Design.Palette.cardFill : Design.Palette.track.opacity(0.45))
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("切换显示前 5 / 前 10 名（快捷键 E）")
     }
 
     private var processModeToggle: some View {
@@ -555,6 +617,7 @@ struct PanelCockpitView: View {
                 MetricContent(engine.processes) { snapshot in
                     if groupByApp {
                         let ranked = topGroups(snapshot, by: sortKey)
+                        let maxVal = max(ranked.first.map { numericValue($0, by: sortKey) } ?? 0, 0.001)
                         if ranked.isEmpty {
                             Text(emptyText)
                                 .font(Design.Text.caption)
@@ -563,13 +626,15 @@ struct PanelCockpitView: View {
                         } else {
                             VStack(spacing: 2) {
                                 ForEach(ranked) { group in
-                                    compactGroupRow(group, sortKey: sortKey, accent: dotTint)
+                                    let share = min(max(numericValue(group, by: sortKey) / maxVal, 0), 1)
+                                    compactGroupRow(group, sortKey: sortKey, accent: dotTint, share: share)
                                 }
                             }
                             .frame(maxWidth: .infinity, alignment: .topLeading)
                         }
                     } else {
                         let ranked = topProcesses(snapshot, by: sortKey)
+                        let maxVal = max(ranked.first.map { numericValue($0, by: sortKey) } ?? 0, 0.001)
                         if ranked.isEmpty {
                             Text(emptyText)
                                 .font(Design.Text.caption)
@@ -578,7 +643,8 @@ struct PanelCockpitView: View {
                         } else {
                             VStack(spacing: 2) {
                                 ForEach(ranked) { process in
-                                    compactProcessRow(process, sortKey: sortKey, accent: dotTint)
+                                    let share = min(max(numericValue(process, by: sortKey) / maxVal, 0), 1)
+                                    compactProcessRow(process, sortKey: sortKey, accent: dotTint, share: share)
                                 }
                             }
                             .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -587,6 +653,28 @@ struct PanelCockpitView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
+
+    private func numericValue(_ p: ProcessRow, by sortKey: ProcessSortKey) -> Double {
+        switch sortKey {
+        case .cpu, .name, .pid: return p.cpuPercent
+        case .memory: return Double(p.memoryBytes)
+        case .gpu: return p.gpuPercent ?? 0
+        case .energy: return p.powerWatts ?? 0
+        case .diskIO: return diskTotal(p)
+        case .networkIO: return 0
+        }
+    }
+
+    private func numericValue(_ g: ProcessAppGroup, by sortKey: ProcessSortKey) -> Double {
+        switch sortKey {
+        case .cpu, .name, .pid: return g.totalCPUPercent
+        case .memory: return Double(g.totalMemoryBytes)
+        case .gpu: return g.totalGPUPercent
+        case .energy: return g.totalPowerWatts
+        case .diskIO: return g.totalDiskBytesPerSecond
+        case .networkIO: return 0
         }
     }
 
@@ -611,7 +699,7 @@ struct PanelCockpitView: View {
             default: return true
             }
         }
-        return Array(filtered.prefix(PanelSettings.processRowCount))
+        return Array(filtered.prefix(activeProcessRowLimit))
     }
 
     private func topGroups(_ snapshot: ProcessSnapshot, by sortKey: ProcessSortKey) -> [ProcessAppGroup] {
@@ -636,7 +724,7 @@ struct PanelCockpitView: View {
             default: return true
             }
         }
-        return Array(filtered.prefix(PanelSettings.processRowCount))
+        return Array(filtered.prefix(activeProcessRowLimit))
     }
 
     private func diskTotal(_ p: ProcessRow) -> Double {
@@ -657,7 +745,8 @@ struct PanelCockpitView: View {
         return false
     }
 
-    private func compactProcessRow(_ process: ProcessRow, sortKey: ProcessSortKey, accent: Color) -> some View {
+    private func compactProcessRow(_ process: ProcessRow, sortKey: ProcessSortKey,
+                                   accent: Color, share: Double) -> some View {
         let groupID = ProcessInspector.appGroupKey(for: process)
         let isExactHover = hoveredPID == process.pid
         let isFamilyHover = !isExactHover && hoveredGroupID == groupID
@@ -717,14 +806,23 @@ struct PanelCockpitView: View {
             }
             .padding(.horizontal, 5)
             .padding(.vertical, 2.5)
-            .background(
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .fill(
-                        isExactHover || isSelected
-                            ? accent.opacity(0.14)
-                            : (isFamilyHover ? Design.Palette.track.opacity(0.42) : Color.clear)
-                    )
-            )
+            .background {
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(
+                            isExactHover || isSelected
+                                ? accent.opacity(0.14)
+                                : (isFamilyHover ? Design.Palette.track.opacity(0.42) : Color.clear)
+                        )
+                    if share > 0.02 {
+                        GeometryReader { proxy in
+                            RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                                .fill(accent.opacity(isExactHover || isSelected ? 0.14 : 0.075))
+                                .frame(width: max(proxy.size.width * CGFloat(share), 6))
+                        }
+                    }
+                }
+            }
             .overlay(
                 RoundedRectangle(cornerRadius: 5, style: .continuous)
                     .strokeBorder(isSelected || isExactHover ? accent.opacity(0.35) : Color.clear,
@@ -745,7 +843,8 @@ struct PanelCockpitView: View {
         }
     }
 
-    private func compactGroupRow(_ group: ProcessAppGroup, sortKey: ProcessSortKey, accent: Color) -> some View {
+    private func compactGroupRow(_ group: ProcessAppGroup, sortKey: ProcessSortKey,
+                                 accent: Color, share: Double) -> some View {
         let isHovered = hoveredGroupID == group.id
         let isSelected = isInspectedGroup(group.id)
 
@@ -808,10 +907,19 @@ struct PanelCockpitView: View {
             }
             .padding(.horizontal, 5)
             .padding(.vertical, 2.5)
-            .background(
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .fill(isHovered || isSelected ? accent.opacity(0.14) : Color.clear)
-            )
+            .background {
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(isHovered || isSelected ? accent.opacity(0.14) : Color.clear)
+                    if share > 0.02 {
+                        GeometryReader { proxy in
+                            RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                                .fill(accent.opacity(isHovered || isSelected ? 0.14 : 0.075))
+                                .frame(width: max(proxy.size.width * CGFloat(share), 6))
+                        }
+                    }
+                }
+            }
             .overlay(
                 RoundedRectangle(cornerRadius: 5, style: .continuous)
                     .strokeBorder(isSelected || isHovered ? accent.opacity(0.35) : Color.clear,
@@ -840,31 +948,72 @@ struct PanelCockpitView: View {
         return rem == 0 ? "\(mins) 分钟前" : "\(mins) 分 \(rem) 秒前"
     }
 
-    // MARK: - Row 4: Quiet Bottom Auxiliary Strip
+    // MARK: - Row 4: Customizable Bottom Auxiliary Capsule Strip
 
     private var auxiliaryStrip: some View {
-        let thermal = engine.thermal.value
-        let tempText = thermal?.cpuCelsius.map { formatter.temperature($0) }
-            ?? (thermal?.pressure.label ?? MetricFormatter.unavailable)
-        let tempAlert: Color? = {
-            if let p = thermal?.pressure, p >= .serious { return Design.Palette.critical }
-            guard let t = thermal?.cpuCelsius else { return nil }
-            if t >= 85 { return Design.Palette.critical }
-            if t >= 70 { return Design.Palette.warning }
-            return nil
-        }()
+        let enabledPills = settings.settings.panel.auxiliaryPills
+        return HStack(spacing: 6) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(enabledPills) { kind in
+                        auxiliaryPillView(for: kind)
+                    }
+                }
+            }
+            .scrollBounceBehavior(.basedOnSize)
 
-        let net = engine.network.value
-        let netText = net.map {
-            "↓ \(formatter.menuBarNetworkRate($0.downloadBytesPerSecond, compact: true))  ↑ \(formatter.menuBarNetworkRate($0.uploadBytesPerSecond, compact: true))"
-        } ?? MetricFormatter.unavailable
-        let netAlert: Color? = (net?.connectionType == ConnectionType.none) ? Design.Palette.critical : nil
+            Button {
+                showPillPicker.toggle()
+            } label: {
+                Image(systemName: "slider.horizontal.3")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(showPillPicker ? Design.Palette.primaryText : Design.Palette.tertiaryText)
+                    .frame(width: 24, height: 24)
+                    .background(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(showPillPicker ? Design.Palette.track.opacity(0.65) : Design.Palette.cardFill)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .strokeBorder(Design.Palette.cardBorder, lineWidth: Design.Space.hairline)
+                    )
+                    .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .help("自定义底栏指标胶囊")
+            .popover(isPresented: $showPillPicker, arrowEdge: .top) {
+                auxiliaryPillPickerPopover
+            }
+        }
+    }
 
-        return HStack(spacing: Design.Space.m) {
+    @ViewBuilder
+    private func auxiliaryPillView(for kind: AuxiliaryPillKind) -> some View {
+        switch kind {
+        case .thermal:
+            let thermal = engine.thermal.value
+            let tempText = thermal?.cpuCelsius.map { formatter.temperature($0) }
+                ?? (thermal?.pressure.label ?? MetricFormatter.unavailable)
+            let tempAlert: Color? = {
+                if let p = thermal?.pressure, p >= .serious { return Design.Palette.critical }
+                guard let t = thermal?.cpuCelsius else { return nil }
+                if t >= 85 { return Design.Palette.critical }
+                if t >= 70 { return Design.Palette.warning }
+                return nil
+            }()
             AuxiliaryPill(symbol: "thermometer.medium", label: "温度", value: "温度 \(tempText)",
                           alertTint: tempAlert, isSelected: isExpanded(.thermal)) { toggle(.thermal) }
+
+        case .network:
+            let net = engine.network.value
+            let netText = net.map {
+                "↓\(formatter.menuBarNetworkRate($0.downloadBytesPerSecond, compact: true)) ↑\(formatter.menuBarNetworkRate($0.uploadBytesPerSecond, compact: true))"
+            } ?? MetricFormatter.unavailable
+            let netAlert: Color? = (net?.connectionType == ConnectionType.none) ? Design.Palette.critical : nil
             AuxiliaryPill(symbol: "network", label: "网络", value: netText,
                           alertTint: netAlert, isSelected: isExpanded(.network)) { toggle(.network) }
+
+        case .powerCost:
             if let watts = engine.power.value?.systemWatts {
                 let costDay = settings.settings.general.formattedEnergyCost(watts: watts, hours: 24)
                 let wattText = "\(formatter.watts(watts)) · \(costDay)/天"
@@ -872,23 +1021,121 @@ struct PanelCockpitView: View {
                 AuxiliaryPill(symbol: "bolt.fill", label: "整机功耗与电费", value: wattText,
                               alertTint: wattAlert, isSelected: showPowerCostDrawer) {
                     withAnimation(Design.Motion.respectingAccessibility(Design.Motion.disclosure)) {
+                        if !showPowerCostDrawer && !NSEvent.modifierFlags.contains(.shift) {
+                            collapseAuxiliaryModuleDrawers()
+                        }
                         showPowerCostDrawer.toggle()
                         if !showPowerCostDrawer { editingTariffInline = false }
                     }
                 }
             }
-            if showsBattery {
-                let pct = engine.power.value?.percentage.map { formatter.percentValue($0) } ?? "电源供电"
+
+        case .fan:
+            if let fan = engine.thermal.value?.fans.first {
+                let rpm = formatter.rpm(fan.currentRPM)
+                AuxiliaryPill(symbol: "fanblades.fill", label: "风扇转速", value: rpm,
+                              alertTint: nil, isSelected: isExpanded(.thermal)) { toggle(.thermal) }
+            }
+
+        case .vpnIP:
+            if let net = engine.network.value {
+                let isVPN = net.isVPNActive
+                let ip = net.localIPv4 ?? net.primaryInterfaceName ?? "未连接"
+                let label = isVPN ? "VPN · \(ip)" : ip
+                let sym = isVPN ? "lock.shield.fill" : "wifi"
+                AuxiliaryPill(symbol: sym, label: "VPN 与网络地址", value: label,
+                              alertTint: nil, isSelected: isExpanded(.network)) { toggle(.network) }
+            }
+
+        case .diskIO:
+            if let disk = engine.disk.value {
+                let r = formatter.menuBarNetworkRate(disk.readBytesPerSecond, compact: true)
+                let w = formatter.menuBarNetworkRate(disk.writeBytesPerSecond, compact: true)
+                AuxiliaryPill(symbol: "arrow.up.arrow.down", label: "磁盘读写", value: "读 \(r) 写 \(w)",
+                              alertTint: nil, isSelected: isExpanded(.disk)) { toggle(.disk) }
+            }
+
+        case .loadAvg:
+            if let cpu = engine.cpu.value {
+                let load = formatter.fixed(cpu.loadAverage.one, decimals: 1)
+                AuxiliaryPill(symbol: "gauge.with.dots.needle.33percent", label: "系统负载", value: "负载 \(load)",
+                              alertTint: nil, isSelected: isExpanded(.cpu)) { toggle(.cpu) }
+            }
+
+        case .accessories:
+            if let first = engine.power.value?.accessories.first {
+                let pct = formatter.percentValue(first.percent)
+                let lowTint: Color? = first.percent <= 20 && !first.isCharging ? Design.Palette.warning : nil
+                let shortName = first.name.count > 10 ? String(first.name.prefix(9)) + "…" : first.name
+                AuxiliaryPill(symbol: "airpodspro", label: "外设电量", value: "\(shortName) \(pct)",
+                              alertTint: lowTint, isSelected: isExpanded(.battery)) { toggle(.battery) }
+            }
+
+        case .battery:
+            if let p = engine.power.value, p.hasBattery {
+                let pct = p.percentage.map { formatter.percentValue($0) } ?? "电源供电"
                 let batAlert: Color? = {
-                    guard let p = engine.power.value, p.hasBattery, let v = p.percentage else { return nil }
+                    guard let v = p.percentage else { return nil }
                     if !p.isCharging && v <= 20 { return Design.Palette.critical }
                     return nil
                 }()
-                AuxiliaryPill(symbol: "battery.100", label: "电量", value: "电量 \(pct)",
+                AuxiliaryPill(symbol: p.isCharging ? "battery.100.bolt" : "battery.100",
+                              label: "电池电量", value: "电量 \(pct)",
                               alertTint: batAlert, isSelected: isExpanded(.battery)) { toggle(.battery) }
             }
-            Spacer(minLength: 0)
         }
+    }
+
+    private var auxiliaryPillPickerPopover: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("底栏指标胶囊")
+                    .font(.system(size: 11.5, weight: .semibold))
+                Spacer()
+                Button("恢复默认") {
+                    settings.update { $0.panel.auxiliaryPills = AuxiliaryPillKind.defaultEnabled }
+                }
+                .font(.system(size: 10))
+                .buttonStyle(.plain)
+                .foregroundStyle(Design.Palette.accent)
+            }
+            Divider()
+            ForEach(AuxiliaryPillKind.allCases) { kind in
+                let isOn = settings.settings.panel.auxiliaryPills.contains(kind)
+                Toggle(isOn: Binding(
+                    get: { isOn },
+                    set: { enabled in
+                        settings.update { s in
+                            if enabled {
+                                if !s.panel.auxiliaryPills.contains(kind) {
+                                    // Preserve canonical order
+                                    let targetSet = Set(s.panel.auxiliaryPills).union([kind])
+                                    s.panel.auxiliaryPills = AuxiliaryPillKind.allCases.filter { targetSet.contains($0) }
+                                }
+                            } else if s.panel.auxiliaryPills.count > 1 {
+                                s.panel.auxiliaryPills.removeAll { $0 == kind }
+                            }
+                        }
+                    }
+                )) {
+                    HStack(spacing: 6) {
+                        Image(systemName: kind.symbolName)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(Design.Palette.secondaryText)
+                            .frame(width: 14)
+                        Text(kind.label)
+                            .font(.system(size: 11.5))
+                    }
+                }
+                .toggleStyle(.checkbox)
+            }
+            Text("硬件无对应传感器时自动隐藏（如台式机自动隐藏电池）。")
+                .font(.system(size: 9.5))
+                .foregroundStyle(Design.Palette.tertiaryText)
+                .padding(.top, 2)
+        }
+        .padding(12)
+        .frame(width: 224)
     }
 
     // MARK: - Row 2: Widescreen 2-Column Expandable Detail Drawers
@@ -1337,7 +1584,8 @@ struct PanelCockpitView: View {
     }
 
     private var batteryDetailDrawer: some View {
-        CockpitDrawerCard(title: "电池与电源详情", accent: Design.Palette.metric(.power), onClose: { toggle(.battery) }) {
+        let title = (engine.power.value?.accessories.isEmpty == false) ? "电池与外设详情" : "电池与电源详情"
+        return CockpitDrawerCard(title: title, accent: Design.Palette.metric(.power), onClose: { toggle(.battery) }) {
             MetricContent(engine.power) { power in
                 HStack(alignment: .top, spacing: Design.Space.xl) {
                     VStack(alignment: .leading, spacing: Design.Space.s) {
@@ -1352,6 +1600,14 @@ struct PanelCockpitView: View {
                             if let c = power.cycleCount { entries.append(PanelDetailEntry("循环次数", formatter.count(c))) }
                         }()
                         if !entries.isEmpty { PanelDetailGrid(entries: entries) }
+                        if !power.accessories.isEmpty {
+                            ForEach(power.accessories) { acc in
+                                PanelBarRow(label: acc.name,
+                                            value: formatter.percentValue(acc.percent),
+                                            fraction: acc.percent / 100.0,
+                                            tint: acc.percent <= 20 ? Design.Palette.warning : Design.Palette.metric(.memory))
+                            }
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .topLeading)
 
@@ -1408,26 +1664,68 @@ private struct CockpitStaticCard<Content: View>: View {
 private struct CockpitCardButton<Content: View>: View {
     let isSelected: Bool
     let accent: Color
+    var ambientGlow: Color? = nil
+    var shortcutHint: String? = nil
     let action: () -> Void
     @ViewBuilder var content: Content
 
     @State private var isHovering = false
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        Button(action: action) {
+        let shape = RoundedRectangle(cornerRadius: Design.Radius.card, style: .continuous)
+        let glowOpacity: Double = colorScheme == .dark ? (isSelected ? 0.12 : 0.075) : (isSelected ? 0.08 : 0.045)
+        let sheenColor = colorScheme == .dark ? Color.white.opacity(0.07) : Color.white.opacity(0.65)
+
+        return Button(action: action) {
             content
                 .padding(.horizontal, 11)
                 .padding(.vertical, 9)
-                .background(
-                    RoundedRectangle(cornerRadius: Design.Radius.card, style: .continuous)
-                        .fill(isHovering ? Design.Palette.track.opacity(0.45) : Design.Palette.cardFill)
-                )
+                .background {
+                    ZStack {
+                        shape.fill(isHovering ? Design.Palette.track.opacity(0.42) : Design.Palette.cardFill)
+                        if let ambientGlow {
+                            shape.fill(
+                                RadialGradient(
+                                    colors: [ambientGlow.opacity(glowOpacity), Color.clear],
+                                    center: .topLeading,
+                                    startRadius: 2,
+                                    endRadius: 120
+                                )
+                            )
+                        }
+                    }
+                }
                 .overlay(
-                    RoundedRectangle(cornerRadius: Design.Radius.card, style: .continuous)
-                        .strokeBorder(isSelected ? accent.opacity(0.55) : Design.Palette.cardBorder,
-                                      lineWidth: isSelected ? 1 : Design.Space.hairline)
+                    shape.strokeBorder(
+                        LinearGradient(
+                            colors: [
+                                isSelected ? accent.opacity(0.62) : (isHovering ? accent.opacity(0.32) : sheenColor),
+                                isSelected ? accent.opacity(0.45) : Design.Palette.cardBorder,
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: isSelected ? 1 : Design.Space.hairline
+                    )
                 )
-                .contentShape(RoundedRectangle(cornerRadius: Design.Radius.card, style: .continuous))
+                .overlay(alignment: .topTrailing) {
+                    if let shortcutHint, isHovering {
+                        Text(shortcutHint)
+                            .font(.system(size: 8.5, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(Design.Palette.tertiaryText)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(
+                                RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                                    .fill(Design.Palette.track.opacity(0.75))
+                            )
+                            .padding(.top, 8)
+                            .padding(.trailing, 22)
+                            .transition(.opacity)
+                    }
+                }
+                .contentShape(shape)
         }
         .buttonStyle(.plain)
         .onHover { hovering in
@@ -1497,7 +1795,7 @@ private struct AuxiliaryPill: View {
                     .foregroundStyle(alertTint ?? Design.Palette.secondaryText)
                     .lineLimit(1)
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 8.5)
             .padding(.vertical, 5)
             .background(
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
@@ -1552,7 +1850,7 @@ private struct HeroSparkline: View {
                             startPoint: .top, endPoint: .bottom
                         ))
                     PlotShape(linePath)
-                        .stroke(tint, style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
+                        .stroke(tint, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
 
                     if let scrub, scrub.index >= 0, scrub.index < points.count {
                         let pt = points[scrub.index]
@@ -1567,6 +1865,16 @@ private struct HeroSparkline: View {
                             .frame(width: 5, height: 5)
                             .shadow(color: tint.opacity(0.55), radius: 2)
                             .position(pt)
+                    } else if let last = points.last {
+                        // Subtle live beacon on the latest sample point
+                        Circle()
+                            .fill(tint.opacity(0.26))
+                            .frame(width: 8, height: 8)
+                            .position(last)
+                        Circle()
+                            .fill(tint)
+                            .frame(width: 3.5, height: 3.5)
+                            .position(last)
                     }
                 }
                 .contentShape(Rectangle())

@@ -213,7 +213,8 @@ public final class PanelController: NSObject, NSWindowDelegate {
         guard !isDisclosureTransitionActive else { return }
 
         let current = settings.settings.panel.collapsedModules
-        let target = settings.settings.panel.collapsedModules(toggling: module)
+        let exclusive = !NSEvent.modifierFlags.contains(.shift)
+        let target = settings.settings.panel.collapsedModules(toggling: module, exclusive: exclusive)
 
         guard let window, isVisible, let layout else {
             settings.update { $0.panel.collapsedModules = target }

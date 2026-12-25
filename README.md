@@ -2,96 +2,92 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.png">
-  <img src="docs/logo-light.png" alt="" width="104">
+  <img src="docs/logo-light.png" alt="AirStats" width="96">
 </picture>
 
-<h3>AirStats</h3>
+<h2>AirStats · Widescreen Cockpit Edition</h2>
 
-An ultra lightweight macOS system monitor.
+极轻量的 macOS 菜单栏系统监控（基于 [byrencheema/airstats](https://github.com/byrencheema/airstats) 深度重设计）
 
-<hr width="140">
+[下载 Apple Silicon DMG](https://github.com/Mereithhh/airstats/releases/latest/download/AirStats-arm64.dmg) · [Release 页面](https://github.com/Mereithhh/airstats/releases/latest) · [更多 Mac 应用](https://wanglu.cv/apps/)
+
+<br/>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/cockpit-dark.png">
+  <img src="docs/screenshots/cockpit-light.png" alt="AirStats 660pt Widescreen Bento Cockpit" width="660">
+</picture>
 
 </div>
 
-AirStats is a system monitor for the Mac menu bar. It reads CPU, memory, GPU, network,
-disk, battery, temperature, process and host statistics from the kernel and shows them in
-three places: the menu bar itself, a panel that drops down when you click the status item,
-and a desktop widget you can leave on screen.
+---
 
-It is built to be genuinely light. A menu bar monitor runs all day, every day, so AirStats
-holds a few megabytes and a fraction of a percent of one core rather than the tens of
-megabytes its peers take. It has no Dock icon, and reads the system through Mach, IOKit,
-sysctl and CoreWLAN.
+## 为什么做这个分支？
 
-## Requirements
+原版 [AirStats](https://github.com/byrencheema/airstats) 的底层采集架构非常克制——直接走 Mach / IOKit / sysctl / AppleSMC，常驻菜单栏几乎不吃 CPU。但用在大屏 Mac（如 Mac Studio）上时，竖排面板容易撑爆屏幕、默认缺中文、每核利用率要层层展开，且看不到进程级 GPU 占用和台式机整机功耗。
 
-- macOS 14 or later
-- Intel or Apple silicon
+这个版本在保留原版极低资源占用的前提下，从第一性原理彻底重做了整个交互与视觉：
 
-## Install
+- **极简对齐菜单栏**：默认只留最核心的 `CPU · 内存 · GPU` 三项（15pt 垂直色条 + 居中对齐，CoreGraphics 直绘，常驻仅约 `0.1%–0.4%` CPU）。
+- **660pt 宽屏 Bento 驾驶舱**：顶行 4 列对称卡片（CPU · 内存 · GPU · 磁盘可用）+ 中行三列常驻热门排行（**最耗 CPU · 最耗内存 · 最耗 GPU**）+ 底部可自定义指标胶囊，一屏全收、零滚动。
+- **按需双栏抽屉（手风琴互斥）**：点顶行任意卡片展开双栏详情（左指标/每核矩阵，右 5m / 24h 交互趋势图），默认单开不撑爆屏幕（按住 `⇧ Shift` 可同时固定多个）。
+- **免 root 进程级 GPU 排名**：通过 IOKit `AGXDeviceUserClient` 增量采样 Metal GPU 耗时，无需 `sudo` 即可定位最吃 GPU 的进程（含 `WindowServer`）。
+- **渐进式进程体检 + 按应用聚合**：
+  - 鼠标悬停任意进程，CPU / 内存 / GPU 三列同步联动高亮同一 PID（同款 App 的 Helper 弱高亮）。
+  - 一键切换 `按进程 | 按应用`（快捷键 `G`）把 Chrome / Electron 多进程合并统计，支持 `Top 5 / Top 10`（快捷键 `E`）。
+  - 点击任意进程原地展开体检卡：6 维实时指标 + 按需读取 `KERN_PROCARGS2` 完整启动命令 + 唤起 / 访达定位 / 复制命令 / 安全退出（二次确认，按住 `⌥` 强制 `SIGKILL`，Apple 系统进程锁定保护）。
+- **台式机整机功耗 & 可配置电费估算**：通过 AppleSMC 电源轨（`PSTR` / `PD0R` / `PDTR`）在 Mac Studio / Mac mini 等无电池台式机上也能读取真实整机瓦数，按地区电价（默认新加坡 SP Group `S$0.3116/kWh`，支持一键切换中国大陆/香港/美国/日本或自定义货币与单价）估算日/月电费。
+- **可自定义底栏胶囊**：温度、网速、功耗电费、风扇转速、VPN/IP、磁盘读写、系统负载、外设电量、电池电量全部可点击展开详情，点底栏右侧设置图标即可按需开关。
+- **全中文界面 + 零延迟冷启动**：启动预热全采集器与面板视图树，点击即出无空白等待；支持快捷键 `1–4` 速切抽屉、`Esc` 逐层收起。
 
-Download it from [airstats.app](https://airstats.app), open the dmg and drag the app to
-Applications. The release includes both Intel (`x86_64`) and Apple silicon (`arm64`)
-builds in one app. It is signed and notarized, so it opens with no warning.
+<p align="center">
+  <img src="docs/screenshots/cockpit-cpu-drawer.png" alt="CPU 每核利用率与 24 小时趋势图" width="660">
+</p>
 
-Or with Homebrew:
+## 安装使用
+
+### 系统要求
+
+- macOS 14 (Sonoma) 及以上
+- Apple Silicon (`arm64`) 预编译包直接下载；Intel Mac 可从源码构建
+
+### 方式一：下载预编译 DMG
+
+1. 前往 [Releases](https://github.com/Mereithhh/airstats/releases/latest) 下载 `AirStats-arm64.dmg`。
+2. 打开 DMG，将 `AirStats.app` 拖入「应用程序」文件夹。
+3. **关于临时签名**：当前发布包使用本地 ad-hoc 签名（未经 Apple 公证）。如果首次打开被 macOS 拦截，请在终端执行一次以下命令后打开，或直接从源码在本机构建：
 
 ```sh
-brew install --cask airstats
-```
-
-AirStats updates itself with [Sparkle](https://sparkle-project.org). It asks airstats.app
-once a week whether a newer version exists, and installs one only when you say so. Both of
-those can be turned off in General settings.
-
-## Build from source
-
-The universal build has been verified with Xcode 27 on Apple silicon. Older Xcode and
-macOS build environments may work, but have not been verified. The macOS 26 SDK enables
-Liquid Glass; builds with an earlier SDK use AirStats' existing material and sheen fallback.
-
-```sh
-Scripts/build.sh release
-cp -R .build/release/AirStats.app /Applications/
+xattr -dr com.apple.quarantine /Applications/AirStats.app
 open /Applications/AirStats.app
 ```
 
-`Scripts/build.sh` builds both architectures, wraps them in one universal `.app` bundle,
-copies `Sparkle.framework` into `Contents/Frameworks`, and signs it ad hoc. macOS grants a
-status item only to a signed bundle with `LSUIElement` set. Run the script with no
-argument for a debug build.
+### 方式二：从源码一键构建安装（仅需 Command Line Tools）
 
-An ad-hoc signature is enough to run a build you made yourself, and not enough to travel:
-macOS refuses an ad-hoc bundle that arrived over the internet. `Scripts/release.sh` is what
-produces the download above, signing with a Developer ID certificate and stapling Apple's
-notarization ticket to the `.dmg`.
+```sh
+git clone https://github.com/Mereithhh/airstats.git
+cd airstats
+Scripts/build-local.sh release
+cp -R .build/arm64-apple-macosx/release/AirStats.app /Applications/
+open /Applications/AirStats.app
+```
 
-## Source layout
+打包 DMG：
 
-| Path | What lives there |
-| --- | --- |
-| `Sources/AirStatKit` | Collectors, the sampling engine, settings, formatting. No UI. |
-| `Sources/AirStatUI` | Menu bar drawing, panel, desktop widget, settings window, charts, design system. |
-| `Sources/AirStats` | The executable, app delegate, and the probe and render commands. |
-| `Tests/AirStatKitTests` | Contract tests for the collectors, plus settings and formatting. |
-| `Scripts/build.sh` | Builds the binary and assembles the `.app`. |
-| `Scripts/release.sh` | Signs, notarizes and packages the `.dmg` that ships. |
-| `Scripts/appcast.py` | Writes a release into the appcast Sparkle reads. |
-| `Scripts/benchmark.py` | Samples the menu bar monitors on your Mac over one shared window. |
+```sh
+Scripts/package-dmg.sh
+```
 
-`AirStatKit` never imports SwiftUI or AppKit, which is what lets the tests and the probe
-run in a windowless process.
+## 命令行调试工具
 
-## Contributing
+```sh
+# 实测本机硬件采集（CPU/内存/GPU/SMC 整机功耗/免 root 进程 GPU%）
+.build/arm64-apple-macosx/release/AirStats --probe
 
-[CONTRIBUTING.md](CONTRIBUTING.md) has the checks to run before a pull request and the
-house rules.
+# 使用合成数据离屏渲染暗/亮色 2x 截图
+.build/arm64-apple-macosx/release/AirStats --render panel --dark --light --scale 2 --out /tmp/airstats-preview
+```
 
-## Contact
+## 致谢与许可
 
-Bugs and feature requests go on the [issue tracker](https://github.com/byrencheema/airstats/issues).
-For anything private, email [hello@airstats.app](mailto:hello@airstats.app).
-
-## License
-
-MIT. See [LICENSE](LICENSE).
+本项目基于 [byrencheema/airstats](https://github.com/byrencheema/airstats) 魔改，沿用 **MIT License**（见 [LICENSE](LICENSE)）。感谢原作者构建了极其克制、优雅的零依赖底层采集架构。

@@ -96,22 +96,29 @@ struct GeneralPane: View {
             }
 
             Section {
-                HStack(spacing: Design.Space.l) {
-                    if let pending = updater?.pending {
-                        Button(pending.isReadyToInstall ? "重启更新" : "安装更新…") {
-                            updater?.installPending()
+                if updater?.canCheck == true {
+                    HStack(spacing: Design.Space.l) {
+                        if let pending = updater?.pending {
+                            Button(pending.isReadyToInstall ? "重启更新" : "安装更新…") {
+                                updater?.installPending()
+                            }
+                        } else {
+                            Button("立即检查更新") { updater?.checkQuietly() }
                         }
-                    } else {
-                        Button("立即检查更新") { updater?.checkQuietly() }
-                            .disabled(updater?.canCheck != true)
+                        Spacer()
+                        updateStatus
                     }
-                    Spacer()
-                    updateStatus
+                    Toggle("自动检查更新", isOn: checksAutomatically)
+                    Toggle("自动安装更新", isOn: installsAutomatically)
+                        .disabled(!(updater?.checksAutomatically ?? false))
+                } else {
+                    HStack {
+                        Text("版本更新")
+                        Spacer()
+                        Link("前往 GitHub Releases 查看新版 ↗",
+                             destination: URL(string: "https://github.com/Mereithhh/airstats/releases/latest")!)
+                    }
                 }
-                Toggle("自动检查更新", isOn: checksAutomatically)
-                    .disabled(updater == nil)
-                Toggle("自动安装更新", isOn: installsAutomatically)
-                    .disabled(updater == nil || !(updater?.checksAutomatically ?? false))
             } header: {
                 Text("软件更新")
             }

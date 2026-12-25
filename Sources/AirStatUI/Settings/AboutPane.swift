@@ -81,6 +81,27 @@ struct AboutPane: View {
             }
 
             Section {
+                HStack(spacing: Design.Space.l) {
+                    Link("GitHub 仓库 (Mereithhh/airstats)",
+                         destination: URL(string: "https://github.com/Mereithhh/airstats")!)
+                    Spacer()
+                    Link("更多 Mac 应用",
+                         destination: URL(string: "https://wanglu.cv/apps/")!)
+                }
+                HStack(spacing: Design.Space.l) {
+                    Text("基于 MIT 开源项目 byrencheema/airstats 深度定制")
+                        .font(.callout)
+                        .foregroundStyle(Design.Palette.secondaryText)
+                    Spacer()
+                    Link("上游原仓",
+                         destination: URL(string: "https://github.com/byrencheema/airstats")!)
+                        .font(.callout)
+                }
+            } header: {
+                Text("开源与致谢")
+            }
+
+            Section {
                 Button("恢复全部默认设置…", role: .destructive) { isConfirmingFullReset = true }
                     .confirmationDialog("将全部设置恢复为默认？",
                                         isPresented: $isConfirmingFullReset) {
@@ -133,10 +154,10 @@ struct AboutPane: View {
         do {
             try settings.exportJSON().write(to: url, options: .atomic)
             transferFailed = false
-            transferResult = "Exported to \(url.lastPathComponent)."
+            transferResult = "已导出至 \(url.lastPathComponent)"
         } catch {
             transferFailed = true
-            transferResult = "Could not export: \(error.localizedDescription)"
+            transferResult = "导出失败：\(error.localizedDescription)"
         }
     }
 
@@ -148,10 +169,10 @@ struct AboutPane: View {
         do {
             try settings.importJSON(Data(contentsOf: url))
             transferFailed = false
-            transferResult = "Imported from \(url.lastPathComponent)."
+            transferResult = "已从 \(url.lastPathComponent) 导入配置"
         } catch {
             transferFailed = true
-            transferResult = "\(url.lastPathComponent) is not a settings file AirStats can read. Your settings are unchanged."
+            transferResult = "无法读取 \(url.lastPathComponent)，当前配置未更改。"
         }
     }
 }
