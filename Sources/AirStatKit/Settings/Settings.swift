@@ -766,6 +766,36 @@ public struct ShortcutSettings: Sendable, Codable, Equatable {
 
 // MARK: - General
 
+/// Common regional residential electricity tariff presets for quick selection.
+public struct ElectricityTariffPreset: Sendable, Equatable, Identifiable {
+    public let id: String
+    public let name: String
+    public let currencySymbol: String
+    public let ratePerKWh: Double
+    public let note: String
+
+    public init(id: String, name: String, currencySymbol: String, ratePerKWh: Double, note: String) {
+        self.id = id
+        self.name = name
+        self.currencySymbol = currencySymbol
+        self.ratePerKWh = ratePerKWh
+        self.note = note
+    }
+
+    public static let all: [ElectricityTariffPreset] = [
+        .init(id: "sg-sp", name: "新加坡 SP Group", currencySymbol: "S$", ratePerKWh: 0.3116,
+              note: "2026 Q4 居民含 9% GST"),
+        .init(id: "cn", name: "中国大陆居民", currencySymbol: "¥", ratePerKWh: 0.55,
+              note: "参考一档电价"),
+        .init(id: "hk", name: "中国香港", currencySymbol: "HK$", ratePerKWh: 1.45,
+              note: "参考中电/港灯均价"),
+        .init(id: "us", name: "美国平均", currencySymbol: "$", ratePerKWh: 0.17,
+              note: "全美居民均价"),
+        .init(id: "jp", name: "日本东京", currencySymbol: "¥", ratePerKWh: 31.0,
+              note: "TEPCO 参考单价"),
+    ]
+}
+
 public struct GeneralSettings: Sendable, Codable, Equatable {
     /// Seconds between sampling cycles. Individual collectors may run slower.
     public var updateInterval: TimeInterval
@@ -785,6 +815,11 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
     /// the other being Sparkle's update check, which keeps its own preference.
     public var fetchesPublicIP: Bool
     public var showsDockIcon: Bool
+    /// Electricity tariff per kWh used to estimate daily/monthly power cost.
+    /// Defaults to Singapore SP Group Q4 2026 household tariff incl. 9% GST (S$0.3116/kWh).
+    public var electricityRatePerKWh: Double
+    /// Currency prefix for electricity cost display (e.g. "S$", "¥", "$").
+    public var electricityCurrencySymbol: String
 
     public init(updateInterval: TimeInterval = 2,
                 launchAtLogin: Bool = true,
@@ -797,7 +832,9 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
                 throttlesWhenOccluded: Bool = true,
                 pausesOnLowPower: Bool = false,
                 fetchesPublicIP: Bool = false,
-                showsDockIcon: Bool = false) {
+                showsDockIcon: Bool = false,
+                electricityRatePerKWh: Double = 0.3116,
+                electricityCurrencySymbol: String = "S$") {
         self.updateInterval = updateInterval
         self.launchAtLogin = launchAtLogin
         self.appearance = appearance
@@ -810,14 +847,52 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
         self.pausesOnLowPower = pausesOnLowPower
         self.fetchesPublicIP = fetchesPublicIP
         self.showsDockIcon = showsDockIcon
+        self.electricityRatePerKWh = electricityRatePerKWh
+        self.electricityCurrencySymbol = electricityCurrencySymbol
     }
 
     public static let allowedIntervals: [TimeInterval] = [0.5, 1, 2, 3, 5, 10, 30]
+
+    /// Estimated energy consumption in kWh for running at `watts` over `hours`.
+    public func energyKWh(watts: Double, hours: Double = 24) -> Double {
+        max(0, watts) * max(0, hours) / 1000.0
+    }
+
+    /// Estimated electricity cost for running at `watts` over `hours`.
+    public func energyCost(watts: Double, hours: Double = 24) -> Double {
+        energyKWh(watts: watts, hours: hours) * max(0, electricityRatePerKWh)
+    }
+
+    /// Formatted electricity cost string such as `S$0.18` or `¥5.40`.
+    public func formattedEnergyCost(watts: Double, hours: Double = 24) -> String {
+        let cost = energyCost(watts: watts, hours: hours)
+        let symbol = electricityCurrencySymbol.isEmpty ? "S$" : electricityCurrencySymbol
+        if cost >= 100 {
+            return "\(symbol)\(String(format: "%.1f", cost))"
+        }
+        return "\(symbol)\(String(format: "%.2f", cost))"
+    }
+
+    /// Formatted unit tariff string such as `S$0.3116/kWh`.
+    public var formattedTariffRate: String {
+        let symbol = electricityCurrencySymbol.isEmpty ? "S$" : electricityCurrencySymbol
+        let rate = max(0, electricityRatePerKWh)
+        if rate >= 10 {
+            return "\(symbol)\(String(format: "%.1f", rate))/kWh"
+        }
+        let raw = String(format: "%.4f", rate)
+        var trimmed = raw
+        while trimmed.hasSuffix("0"), trimmed.split(separator: ".").last.map({ $0.count > 2 }) == true {
+            trimmed.removeLast()
+        }
+        return "\(symbol)\(trimmed)/kWh"
+    }
 
     private enum CodingKeys: String, CodingKey {
         case updateInterval, launchAtLogin, appearance, temperatureUnit, networkRateUnit
         case byteUnitStyle, showsPercentSign, throttlesWhenOccluded, pausesOnLowPower
         case fetchesPublicIP, showsDockIcon, shortensNetworkRates
+        case electricityRatePerKWh, electricityCurrencySymbol
     }
 
     public init(from decoder: Decoder) throws {
@@ -834,6 +909,9 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
         pausesOnLowPower = c.value(.pausesOnLowPower, or: false)
         fetchesPublicIP = c.value(.fetchesPublicIP, or: false)
         showsDockIcon = c.value(.showsDockIcon, or: false)
+        electricityRatePerKWh = min(max(c.value(.electricityRatePerKWh, or: 0.3116), 0), 1000)
+        let sym = c.value(.electricityCurrencySymbol, or: "S$").trimmingCharacters(in: .whitespaces)
+        electricityCurrencySymbol = sym.isEmpty ? "S$" : String(sym.prefix(6))
     }
 }
 

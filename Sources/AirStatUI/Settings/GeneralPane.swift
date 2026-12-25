@@ -63,6 +63,39 @@ struct GeneralPane: View {
             }
 
             Section {
+                Picker("地区电价预设", selection: tariffPresetBinding) {
+                    ForEach(ElectricityTariffPreset.all) { preset in
+                        Text("\(preset.name)（\(preset.currencySymbol)\(String(format: preset.ratePerKWh >= 10 ? "%.1f" : "%.4f", preset.ratePerKWh))/kWh）")
+                            .tag(preset.id)
+                    }
+                    Text("自定义").tag("custom")
+                }
+
+                HStack {
+                    Text("货币符号")
+                    Spacer()
+                    TextField("S$", text: settings.binding(\.general.electricityCurrencySymbol))
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 72)
+                }
+
+                HStack {
+                    Text("每度电价 (kWh)")
+                    Spacer()
+                    TextField("0.3116",
+                              value: settings.binding(\.general.electricityRatePerKWh),
+                              format: .number.precision(.fractionLength(0...4)))
+                        .multilineTextAlignment(.trailing)
+                        .monospacedDigit()
+                        .frame(width: 96)
+                }
+            } header: {
+                Text("整机功耗与电费估算")
+            } footer: {
+                SettingsFootnote("默认采用新加坡 SP Group 2026 Q4 居民电价（含 9% GST：S$0.3116/kWh），可在下拉面板底部功耗胶囊中实时查看日/月电费并快速调整。")
+            }
+
+            Section {
                 HStack(spacing: Design.Space.l) {
                     if let pending = updater?.pending {
                         Button(pending.isReadyToInstall ? "重启更新" : "安装更新…") {
@@ -96,6 +129,28 @@ struct GeneralPane: View {
     }
 
     // MARK: Side effects
+
+    private var tariffPresetBinding: Binding<String> {
+        Binding(
+            get: {
+                let g = settings.settings.general
+                if let match = ElectricityTariffPreset.all.first(where: {
+                    abs($0.ratePerKWh - g.electricityRatePerKWh) < 0.0005
+                    && $0.currencySymbol == g.electricityCurrencySymbol
+                }) {
+                    return match.id
+                }
+                return "custom"
+            },
+            set: { newID in
+                guard let preset = ElectricityTariffPreset.all.first(where: { $0.id == newID }) else { return }
+                settings.update {
+                    $0.general.electricityRatePerKWh = preset.ratePerKWh
+                    $0.general.electricityCurrencySymbol = preset.currencySymbol
+                }
+            }
+        )
+    }
 
     private var checksAutomatically: Binding<Bool> {
         Binding(get: { updater?.checksAutomatically ?? true },

@@ -242,7 +242,7 @@ public enum SnapshotFixtures {
             isLowPowerMode: false,
             adapterWatts: charging ? 96 : nil,
             adapterName: charging ? "96W USB-C Power Adapter" : nil,
-            systemWatts: nil,
+            systemWatts: charging ? 26.4 : 18.4,
             isOptimizedChargingPaused: false
         )
         power.accessories = [
@@ -261,7 +261,8 @@ public enum SnapshotFixtures {
 
     public static func desktopPower() -> PowerSnapshot {
         PowerSnapshot(hasBattery: false, isPluggedIn: true, adapterWatts: 143,
-                      adapterName: "143W USB-C Power Adapter")
+                      adapterName: "143W USB-C Power Adapter",
+                      systemWatts: 28.6)
     }
 
     public static func thermal(cpuTemp: Double, fanRPM: Double) -> ThermalSnapshot {
@@ -369,6 +370,7 @@ public enum SnapshotFixtures {
             history.record(.diskRead, max(0, 6_000_000 + 9_000_000 * sin(t * Double.pi * 13 + 0.3)))
             history.record(.diskWrite, max(0, 900_000 + 1_400_000 * sin(t * Double.pi * 5)))
             history.record(.batteryPercent, 92 - 16 * t)
+            history.record(.systemWatts, 18 + 38 * cpu)
             // Unplugged two minutes in, so the live span shows the shading end.
             history.record(.batteryPlugged, t < 0.4 ? 1 : 0)
             history.record(.cpuTemperature, 44 + 14 * cpu)
@@ -418,6 +420,7 @@ public enum SnapshotFixtures {
                 day.record(.diskRead, max(0, (1_500_000 + 12_000_000 * spike + 3_000_000 * working * abs(sin(t * Double.pi * 23))) * jitter))
                 day.record(.diskWrite, max(0, (400_000 + 2_000_000 * working * abs(sin(t * Double.pi * 13))) * jitter))
                 day.record(.batteryPercent, max(8, min(100, t < 0.3 ? 100 - 20 * t / 0.3 : (t < 0.6 ? 80 + 50 * (t - 0.3) : 100 - 60 * (t - 0.6)))))
+                day.record(.systemWatts, 16 + 46 * sample)
                 // On the charger for the middle stretch, which is the part of the
                 // curve that climbs.
                 day.record(.batteryPlugged, t >= 0.3 && t < 0.6 ? 1 : 0)

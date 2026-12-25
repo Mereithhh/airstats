@@ -27,6 +27,11 @@ struct PanelCockpitView: View {
     @State private var inspectedTarget: ProcessInspectionTarget?
     @State private var cpuScrub: SparklineScrub?
     @State private var gpuScrub: SparklineScrub?
+    @State private var showPowerCostDrawer = false
+    @State private var editingTariffInline = false
+    @State private var inlineRateText = ""
+    @State private var inlineCurrencyText = ""
+    @State private var powerCostRange: HistoryRange?
 
     private var formatter: MetricFormatter {
         MetricFormatter(settings: settings.settings.general)
@@ -117,6 +122,7 @@ struct PanelCockpitView: View {
 
             if isExpanded(.thermal) { thermalDetailDrawer.transition(.disclosure) }
             if isExpanded(.network) { networkDetailDrawer.transition(.disclosure) }
+            if showPowerCostDrawer { powerCostDetailDrawer.transition(.disclosure) }
             if showsBattery && isExpanded(.battery) { batteryDetailDrawer.transition(.disclosure) }
             if isExpanded(.system) { systemDetailDrawer.transition(.disclosure) }
         }
@@ -130,6 +136,7 @@ struct PanelCockpitView: View {
                 inspectedTarget = nil
                 cpuScrub = nil
                 gpuScrub = nil
+                editingTariffInline = false
             } else {
                 wireKeyboardHandlers()
             }
@@ -138,9 +145,19 @@ struct PanelCockpitView: View {
 
     private func wireKeyboardHandlers() {
         layout?.handleEscape = {
+            if editingTariffInline {
+                editingTariffInline = false
+                return true
+            }
             if inspectedTarget != nil {
                 withAnimation(Design.Motion.respectingAccessibility(Design.Motion.disclosure)) {
                     inspectedTarget = nil
+                }
+                return true
+            }
+            if showPowerCostDrawer {
+                withAnimation(Design.Motion.respectingAccessibility(Design.Motion.disclosure)) {
+                    showPowerCostDrawer = false
                 }
                 return true
             }
@@ -848,6 +865,18 @@ struct PanelCockpitView: View {
                           alertTint: tempAlert, isSelected: isExpanded(.thermal)) { toggle(.thermal) }
             AuxiliaryPill(symbol: "network", label: "网络", value: netText,
                           alertTint: netAlert, isSelected: isExpanded(.network)) { toggle(.network) }
+            if let watts = engine.power.value?.systemWatts {
+                let costDay = settings.settings.general.formattedEnergyCost(watts: watts, hours: 24)
+                let wattText = "\(formatter.watts(watts)) · \(costDay)/天"
+                let wattAlert: Color? = watts >= 180 ? Design.Palette.warning : nil
+                AuxiliaryPill(symbol: "bolt.fill", label: "整机功耗与电费", value: wattText,
+                              alertTint: wattAlert, isSelected: showPowerCostDrawer) {
+                    withAnimation(Design.Motion.respectingAccessibility(Design.Motion.disclosure)) {
+                        showPowerCostDrawer.toggle()
+                        if !showPowerCostDrawer { editingTariffInline = false }
+                    }
+                }
+            }
             if showsBattery {
                 let pct = engine.power.value?.percentage.map { formatter.percentValue($0) } ?? "电源供电"
                 let batAlert: Color? = {
@@ -1137,6 +1166,174 @@ struct PanelCockpitView: View {
                 }
             }
         }
+    }
+
+    private var powerCostDetailDrawer: some View {
+        let general = settings.settings.general
+        let liveWatts = engine.power.value?.systemWatts
+        let dayAvgWatts = averageDaySystemWatts()
+        // Use live draw for instantaneous estimate; show 24h average alongside when accumulated.
+        let basisWatts = liveWatts ?? dayAvgWatts ?? 0
+
+        return CockpitDrawerCard(title: "整机功耗与电费估算",
+                                 accent: Design.Palette.metric(.power),
+                                 onClose: {
+                                     withAnimation(Design.Motion.respectingAccessibility(Design.Motion.disclosure)) {
+                                         showPowerCostDrawer = false
+                                         editingTariffInline = false
+                                     }
+                                 }) {
+            HStack(alignment: .top, spacing: Design.Space.xl) {
+                VStack(alignment: .leading, spacing: Design.Space.s) {
+                    let dailyKWh = general.energyKWh(watts: basisWatts, hours: 24)
+                    let dayCost = general.formattedEnergyCost(watts: basisWatts, hours: 24)
+                    let monthCost = general.formattedEnergyCost(watts: basisWatts, hours: 24 * 30)
+                    let avgText = dayAvgWatts.map { formatter.watts($0) } ?? "采集中"
+
+                    PanelDetailGrid(entries: [
+                        PanelDetailEntry("实时整机功耗", liveWatts.map { formatter.watts($0) } ?? MetricFormatter.unavailable),
+                        PanelDetailEntry("24h 均值功耗", avgText),
+                        PanelDetailEntry("按当前日耗", "\(dayCost)/天 (\(String(format: "%.2f", dailyKWh)) 度)"),
+                        PanelDetailEntry("按当前月估", "\(monthCost)/月"),
+                    ])
+
+                    if let dayAvgWatts {
+                        let avgDayCost = general.formattedEnergyCost(watts: dayAvgWatts, hours: 24)
+                        let avgMonthCost = general.formattedEnergyCost(watts: dayAvgWatts, hours: 24 * 30)
+                        Text("按 24h 均值估算：\(avgDayCost)/天 · \(avgMonthCost)/月")
+                            .font(.system(size: 10).monospacedDigit())
+                            .foregroundStyle(Design.Palette.tertiaryText)
+                    }
+
+                    // Inline tariff bar (1-click switch or custom rate right in the drawer)
+                    HStack(spacing: 6) {
+                        Text("电价 \(general.formattedTariffRate)")
+                            .font(.system(size: 10, weight: .medium).monospacedDigit())
+                            .foregroundStyle(Design.Palette.secondaryText)
+                        Button {
+                            withAnimation(Design.Motion.respectingAccessibility(Design.Motion.hover)) {
+                                editingTariffInline.toggle()
+                                if editingTariffInline {
+                                    inlineCurrencyText = general.electricityCurrencySymbol
+                                    inlineRateText = String(format: "%.4f", general.electricityRatePerKWh)
+                                }
+                            }
+                        } label: {
+                            Text(editingTariffInline ? "完成" : "调整电价")
+                                .font(.system(size: 9.5, weight: .medium))
+                                .foregroundStyle(Design.Palette.accent)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Capsule().fill(Design.Palette.accent.opacity(0.14)))
+                        }
+                        .buttonStyle(.plain)
+                        Spacer(minLength: 0)
+                    }
+
+                    if editingTariffInline {
+                        inlineTariffEditor(general: general)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+
+                if settings.settings.panel.showsHistoryChart {
+                    HistoryChart(ModuleHistory(.systemWatts),
+                                 history: engine.history,
+                                 day: engine.dayHistory,
+                                 settings: settings.settings.charts,
+                                 tint: Design.Palette.metric(.power),
+                                 band: Design.Palette.metric(.power).opacity(0.16),
+                                 height: 76,
+                                 range: $powerCostRange)
+                        .frame(width: 248)
+                }
+            }
+        }
+    }
+
+    private func inlineTariffEditor(general: GeneralSettings) -> some View {
+        let presets = Array(ElectricityTariffPreset.all.prefix(4))
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 4) {
+                ForEach(presets) { preset in
+                    tariffPresetChip(preset, general: general)
+                }
+            }
+
+            HStack(spacing: 6) {
+                Text("货币")
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(Design.Palette.tertiaryText)
+                TextField("S$", text: $inlineCurrencyText)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 10.5))
+                    .frame(width: 44)
+                    .onSubmit { applyInlineTariff() }
+                Text("单价/kWh")
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(Design.Palette.tertiaryText)
+                TextField("0.3116", text: $inlineRateText)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 10.5).monospacedDigit())
+                    .frame(width: 70)
+                    .onSubmit { applyInlineTariff() }
+                Button("应用") { applyInlineTariff() }
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+            }
+        }
+        .padding(.top, 2)
+    }
+
+    private func tariffPresetChip(_ preset: ElectricityTariffPreset, general: GeneralSettings) -> some View {
+        let isMatch = abs(general.electricityRatePerKWh - preset.ratePerKWh) < 0.0005
+            && general.electricityCurrencySymbol == preset.currencySymbol
+        let shortName = String(preset.name.prefix(4))
+        let rateStr = String(format: preset.ratePerKWh >= 10 ? "%.0f" : "%.2f", preset.ratePerKWh)
+        let label = "\(shortName) \(preset.currencySymbol)\(rateStr)"
+        return Button {
+            settings.update {
+                $0.general.electricityRatePerKWh = preset.ratePerKWh
+                $0.general.electricityCurrencySymbol = preset.currencySymbol
+            }
+            inlineCurrencyText = preset.currencySymbol
+            inlineRateText = String(format: "%.4f", preset.ratePerKWh)
+        } label: {
+            Text(label)
+                .font(.system(size: 9.5, weight: isMatch ? .semibold : .regular).monospacedDigit())
+                .foregroundStyle(isMatch ? Design.Palette.primaryText : Design.Palette.secondaryText)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2.5)
+                .background(
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(isMatch ? Design.Palette.accent.opacity(0.22) : Design.Palette.track.opacity(0.55))
+                )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func applyInlineTariff() {
+        let cleaned = inlineRateText.trimmingCharacters(in: .whitespaces)
+        if let parsed = Double(cleaned), parsed >= 0, parsed <= 1000 {
+            let sym = inlineCurrencyText.trimmingCharacters(in: .whitespaces)
+            settings.update {
+                $0.general.electricityRatePerKWh = parsed
+                if !sym.isEmpty { $0.general.electricityCurrencySymbol = String(sym.prefix(6)) }
+            }
+        }
+    }
+
+    private func averageDaySystemWatts() -> Double? {
+        let series = engine.dayHistory.series(.systemWatts)
+        var sum = 0.0
+        var count = 0
+        for idx in series.counts.indices where series.counts[idx] > 0 {
+            sum += Double(series.averages[idx])
+            count += 1
+        }
+        guard count > 0 else { return nil }
+        return sum / Double(count)
     }
 
     private var batteryDetailDrawer: some View {
