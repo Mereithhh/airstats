@@ -757,8 +757,8 @@ public final class MenuBarContentView: NSView {
     private func meterBarColor(for item: MenuBarItemRender, level: Double, fallback: NSColor) -> NSColor {
         guard item.tint == nil else { return fallback }
         let alpha = fallback.alphaComponent
-        if level >= 0.85 { return NSColor.systemRed.withAlphaComponent(alpha) }
-        if level >= 0.65 { return NSColor.systemOrange.withAlphaComponent(alpha) }
+        if level >= 0.88 { return Design.Palette.criticalNSColor.withAlphaComponent(alpha) }
+        if level >= 0.70 { return Design.Palette.warningNSColor.withAlphaComponent(alpha) }
         return fallback
     }
 

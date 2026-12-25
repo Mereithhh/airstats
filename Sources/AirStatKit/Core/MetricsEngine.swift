@@ -193,8 +193,7 @@ public final class MetricsEngine {
         }
         guard newActivity != activity else { return }
         activity = newActivity
-        core?.setActivity(newActivity)
-        core?.setEnabledSources(currentRequiredSources)
+        core?.setActivityAndSources(newActivity, sources: currentRequiredSources)
     }
 
     private func setSuspensionReason(_ reason: SuspensionReasons, active: Bool) {

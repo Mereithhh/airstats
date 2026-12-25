@@ -196,8 +196,40 @@ public final class SamplingCore: @unchecked Sendable {
             guard !isRunning else { return }
             isRunning = true
             rescheduleTimerLocked()
-            sampleLocked()
+            // Warm up every collector once on startup so the very first click on the menu
+            // bar shows complete data immediately instead of empty "collecting…" states.
+            warmUpAllSourcesLocked()
         }
+    }
+
+    private func warmUpAllSourcesLocked() {
+        let savedSources = enabledSources
+        let savedActivity = activity
+        enabledSources = Set(CollectorID.allCases)
+        activity = .panel
+        sampleLocked(force: true)
+        // Take one fast 350ms follow-up sample so rate & per-process CPU deltas are
+        // populated before the user even clicks the status item.
+        queue.asyncAfter(deadline: .now() + .milliseconds(350)) { [weak self] in
+            guard let self, self.isRunning else { return }
+            if self.activity < .panel {
+                let currentSources = self.enabledSources
+                let currentActivity = self.activity
+                self.enabledSources = Set(CollectorID.allCases)
+                self.activity = .panel
+                self.sampleLocked(force: true)
+                self.enabledSources = currentSources
+                self.activity = currentActivity
+                let removed = Set(CollectorID.allCases).subtracting(currentSources)
+                self.forEachSlot { slot in
+                    if removed.contains(slot.identifier) { slot.suspend() }
+                }
+            } else {
+                self.sampleLocked(force: true)
+            }
+        }
+        enabledSources = savedSources
+        activity = savedActivity
     }
 
     public func stop() {
@@ -212,6 +244,50 @@ public final class SamplingCore: @unchecked Sendable {
     public func apply(_ configuration: Configuration) {
         queue.async { [self] in
             applyLocked(configuration)
+        }
+    }
+
+    /// Atomically updates both activity and enabled sources so opening the panel immediately
+    /// samples every newly enabled collector (processes, disk, thermal, network) in one pass,
+    /// followed by a fast 350ms delta refresh for live per-process CPU percentages.
+    public func setActivityAndSources(_ newActivity: SamplingActivity, sources: Set<CollectorID>) {
+        queue.async { [self] in
+            let wasSuspended = !activity.isSampling
+            let becamePanel = newActivity >= .panel && activity < .panel
+            let removed = enabledSources.subtracting(sources)
+            let sourcesChanged = sources != enabledSources
+            let activityChanged = newActivity != activity
+
+            enabledSources = sources
+            forEachSlot { slot in
+                if removed.contains(slot.identifier) { slot.suspend() }
+            }
+
+            if activityChanged {
+                activity = newActivity
+                rescheduleTimerLocked()
+            }
+
+            if wasSuspended && newActivity.isSampling {
+                forEachSlot {
+                    $0.invalidateBaseline()
+                    $0.resetRetry()
+                }
+                pendingWakeFlag = true
+                sampleLocked(force: true)
+            } else if becamePanel {
+                sampleLocked(force: true)
+                // Fast follow-up so newly woken ProcessCollector computes live CPU deltas
+                // in 350ms instead of waiting a full 2–4 second cadence.
+                queue.asyncAfter(deadline: .now() + .milliseconds(350)) { [weak self] in
+                    guard let self, self.isRunning, self.activity >= .panel else { return }
+                    self.sampleLocked(force: true)
+                }
+            } else if newActivity > .menuBar && activityChanged {
+                sampleLocked(force: true)
+            } else if isRunning && sourcesChanged {
+                sampleLocked()
+            }
         }
     }
 

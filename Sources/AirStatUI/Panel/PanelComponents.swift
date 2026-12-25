@@ -40,16 +40,13 @@ struct PanelCoreClusterSection: View {
                     .padding(.vertical, 1)
                     .background(Design.Palette.track.opacity(0.6), in: Capsule())
                 Spacer(minLength: Design.Space.s)
-                if let index = hoveredCore, loads.indices.contains(index) {
-                    Text("\(prefix)\(index + 1) · \(formatter.percent(loads[index].busy))")
-                        .font(Design.Text.caption.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(Design.Palette.loadTint(for: loads[index].busy, base: tint))
-                } else {
-                    Text(busy.map { formatter.percent($0) } ?? MetricFormatter.unavailable)
-                        .font(Design.Text.value)
-                        .foregroundStyle(Design.Palette.primaryText)
-                }
+                // Locked font size and fixed row height prevent ANY vertical bounce on hover.
+                Text(trailingReadoutText)
+                    .font(Design.Text.value)
+                    .foregroundStyle(trailingReadoutColor)
+                    .lineLimit(1)
             }
+            .frame(height: 16)
 
             VStack(spacing: 4) {
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, range in
@@ -57,6 +54,20 @@ struct PanelCoreClusterSection: View {
                 }
             }
         }
+    }
+
+    private var trailingReadoutText: String {
+        if let index = hoveredCore, loads.indices.contains(index) {
+            return "\(prefix)\(index + 1) · \(formatter.percent(loads[index].busy))"
+        }
+        return busy.map { formatter.percent($0) } ?? MetricFormatter.unavailable
+    }
+
+    private var trailingReadoutColor: Color {
+        if let index = hoveredCore, loads.indices.contains(index) {
+            return Design.Palette.loadTint(for: loads[index].busy, base: tint)
+        }
+        return Design.Palette.primaryText
     }
 
     private func coreRow(range: Range<Int>) -> some View {

@@ -88,6 +88,11 @@ final class AppCoordinator {
         updater.start()
         updateAnnouncer.start()
         desktopWidget.syncWithSettings()
+        // Pre-build the panel view hierarchy quietly right after launch so the first click is instant.
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(450))
+            self?.panel.prewarm()
+        }
 
         registerSystemObservers()
         // The system follows the stored preference, and then the preference follows the

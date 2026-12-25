@@ -2,11 +2,11 @@ import SwiftUI
 import AppKit
 import AirStatKit
 
-/// Three-tier Bento Cockpit layout designed from first principles for immediate visual focus:
-/// 1. Hero Bento Pair (CPU + Memory side-by-side at 22pt, sole colourful anchors at rest)
-/// 2. Full-width Per-Core Utilization Matrix (always visible, zero-click inspection)
-/// 3. 2×2 Calm Secondary Grid (GPU / Network / Disk / Thermal — neutral at rest, alerts only when hot/busy)
-/// 4. Top 4 Processes (zero-click culprit ranking with instant CPU / Memory / Disk / Energy toggle)
+/// Focused 3-column Hero Cockpit mirroring the menu bar (`CPU` · `内存` · `GPU`):
+/// 1. Top 3-Column Hero Bento (CPU / Memory / GPU — balanced Pro Instrument palette)
+/// 2. Full-Width Per-Core Utilization Matrix (cohesive blue family, zero-jitter hover)
+/// 3. Top 4 Processes (instant CPU / Memory / Disk / Energy toggle)
+/// 4. Quiet Single-Row Auxiliary Bar (Disk / Thermal / Network / Battery — click for drawers)
 struct PanelCockpitView: View {
     let engine: MetricsEngine
     let settings: SettingsStore
@@ -50,41 +50,32 @@ struct PanelCockpitView: View {
         VStack(alignment: .leading, spacing: Design.Space.m) {
             headerStrip
 
-            // Tier 1: Hero Bento Pair (CPU & Memory — sole focal centre)
-            HStack(alignment: .top, spacing: Design.Space.m) {
+            // Tier 1: 3-Column Hero Bento (CPU | Memory | GPU)
+            HStack(alignment: .top, spacing: 6) {
                 cpuHeroCard
                 memoryHeroCard
+                gpuHeroCard
             }
             .fixedSize(horizontal: false, vertical: true)
 
-            if isExpanded(.cpu) {
-                cpuDetailDrawer
-                    .transition(.disclosure)
-            }
-            if isExpanded(.memory) {
-                memoryDetailDrawer
-                    .transition(.disclosure)
-            }
+            if isExpanded(.cpu) { cpuDetailDrawer.transition(.disclosure) }
+            if isExpanded(.memory) { memoryDetailDrawer.transition(.disclosure) }
+            if isExpanded(.gpu) { gpuDetailDrawer.transition(.disclosure) }
 
-            // Tier 2: Full-width Per-Core Matrix (always visible)
+            // Tier 2: Full-width Per-Core Matrix (always visible, zero-jitter hover)
             perCoreCard
 
-            // Tier 3: Calm 2×2 Secondary Grid
-            secondaryGrid
+            // Tier 3: Top 4 Processes (zero-click culprit ranking)
+            topProcessesCard
 
-            if showsBattery {
-                batteryTile
-            }
+            // Tier 4: Quiet Single-Row Auxiliary Strip (Disk / Temp / Net / Battery on demand)
+            auxiliaryStrip
 
-            if isExpanded(.gpu) { gpuDetailDrawer.transition(.disclosure) }
-            if isExpanded(.network) { networkDetailDrawer.transition(.disclosure) }
             if isExpanded(.disk) { diskDetailDrawer.transition(.disclosure) }
             if isExpanded(.thermal) { thermalDetailDrawer.transition(.disclosure) }
+            if isExpanded(.network) { networkDetailDrawer.transition(.disclosure) }
             if showsBattery && isExpanded(.battery) { batteryDetailDrawer.transition(.disclosure) }
             if isExpanded(.system) { systemDetailDrawer.transition(.disclosure) }
-
-            // Tier 4: Top 4 Processes (zero-click culprit detection)
-            topProcessesCard
         }
         .environment(\.metricFormatter, formatter)
         .environment(\.isDisclosureInProgress, layout?.isDisclosureTransitionActive == true)
@@ -111,13 +102,13 @@ struct PanelCockpitView: View {
                     .foregroundStyle(isExpanded(.system) ? Design.Palette.primaryText : Design.Palette.tertiaryText)
                 }
                 .buttonStyle(.plain)
-                .help("点击查看本机详细信息")
+                .help("查看本机信息")
             }
             .padding(.horizontal, Design.Space.xs)
         }
     }
 
-    // MARK: - Tier 1: Hero Bento Pair
+    // MARK: - Tier 1: 3-Column Hero Bento (CPU | Memory | GPU)
 
     private var cpuHeroCard: some View {
         let cpu = engine.cpu.value
@@ -129,44 +120,32 @@ struct PanelCockpitView: View {
         let expanded = isExpanded(.cpu)
 
         return CockpitCardButton(isSelected: expanded, accent: activeTint, action: { toggle(.cpu) }) {
-            VStack(alignment: .leading, spacing: Design.Space.s) {
-                HStack(spacing: Design.Space.s) {
-                    Circle()
-                        .fill(activeTint)
-                        .frame(width: 7, height: 7)
-                    Text("处理器")
-                        .font(.system(size: 11.5, weight: .semibold))
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 5) {
+                    Circle().fill(activeTint).frame(width: 6, height: 6)
+                    Text("CPU")
+                        .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(Design.Palette.secondaryText)
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 8.5, weight: .semibold))
-                        .foregroundStyle(Design.Palette.tertiaryText)
+                        .font(.system(size: 8, weight: .semibold))
+                        .foregroundStyle(Design.Palette.quaternaryText)
                         .rotationEffect(.degrees(expanded ? 90 : 0))
                 }
 
-                HStack(alignment: .firstTextBaseline, spacing: Design.Space.xs) {
-                    Text(cpu.map { formatter.percent($0.total.busy) } ?? MetricFormatter.unavailable)
-                        .font(.system(size: 22, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(busy >= 0.85 ? Color(nsColor: .systemRed) : Design.Palette.primaryText)
-                        .contentTransition(.numericText())
-                    Spacer(minLength: 0)
-                }
+                Text(cpu.map { formatter.percent($0.total.busy) } ?? MetricFormatter.unavailable)
+                    .font(.system(size: 20, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(busy >= 0.88 ? Design.Palette.critical : Design.Palette.primaryText)
+                    .lineLimit(1)
+                    .contentTransition(.numericText())
 
-                HeroSparkline(
-                    samples: engine.history[.cpuTotal],
-                    tint: activeTint,
-                    height: 22
-                )
+                HeroSparkline(samples: engine.history[.cpuTotal], tint: activeTint, height: 18)
 
-                HStack(spacing: Design.Space.s) {
-                    Text("用户 \(formatter.percent(user))")
-                    Text("·")
-                        .foregroundStyle(Design.Palette.quaternaryText)
-                    Text("系统 \(formatter.percent(sys))")
-                }
-                .font(Design.Text.caption.monospacedDigit())
-                .foregroundStyle(Design.Palette.tertiaryText)
-                .lineLimit(1)
+                Text("用户 \(formatter.percent(user)) · 系统 \(formatter.percent(sys))")
+                    .font(.system(size: 9.5).monospacedDigit())
+                    .foregroundStyle(Design.Palette.tertiaryText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
@@ -179,82 +158,105 @@ struct PanelCockpitView: View {
             guard let level = memory?.memoryPressure else { return baseTint }
             switch level {
             case .normal: return baseTint
-            case .warning: return Color(nsColor: .systemOrange)
-            case .critical: return Color(nsColor: .systemRed)
+            case .warning: return Design.Palette.warning
+            case .critical: return Design.Palette.critical
             }
         }()
         let expanded = isExpanded(.memory)
 
         return CockpitCardButton(isSelected: expanded, accent: pressureTint, action: { toggle(.memory) }) {
-            VStack(alignment: .leading, spacing: Design.Space.s) {
-                HStack(spacing: Design.Space.s) {
-                    Circle()
-                        .fill(pressureTint)
-                        .frame(width: 7, height: 7)
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 5) {
+                    Circle().fill(pressureTint).frame(width: 6, height: 6)
                     Text("内存")
-                        .font(.system(size: 11.5, weight: .semibold))
+                        .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(Design.Palette.secondaryText)
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 8.5, weight: .semibold))
-                        .foregroundStyle(Design.Palette.tertiaryText)
+                        .font(.system(size: 8, weight: .semibold))
+                        .foregroundStyle(Design.Palette.quaternaryText)
                         .rotationEffect(.degrees(expanded ? 90 : 0))
                 }
 
-                HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text(memory.map { formatter.memory($0.usedBytes) } ?? MetricFormatter.unavailable)
-                        .font(.system(size: 22, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(memory?.memoryPressure == .critical
-                                         ? Color(nsColor: .systemRed) : Design.Palette.primaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .contentTransition(.numericText())
-                    if let memory {
-                        Text("/ \(formatter.memory(memory.totalBytes))")
-                            .font(Design.Text.caption.monospacedDigit())
-                            .foregroundStyle(Design.Palette.tertiaryText)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
-                }
+                Text(memory.map { formatter.memory($0.usedBytes) } ?? MetricFormatter.unavailable)
+                    .font(.system(size: 20, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(memory?.memoryPressure == .critical
+                                     ? Design.Palette.critical : Design.Palette.primaryText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                    .contentTransition(.numericText())
 
-                // 4-colour composition bar aligned vertically with CPU sparkline slot
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 0) {
                     if let memory {
                         StackedCompositionBar(CompositionSegment.memory(memory),
                                               format: .memoryBytes,
                                               title: "内存分布",
-                                              barHeight: 7,
+                                              barHeight: 6,
                                               showsLegend: false)
-                        HStack(spacing: Design.Space.s) {
-                            Text("应用 \(formatter.memory(memory.appBytes))")
-                            Text("·")
-                                .foregroundStyle(Design.Palette.quaternaryText)
-                            Text("缓存 \(formatter.memory(memory.cachedBytes))")
-                        }
+                    } else {
+                        Color.clear.frame(height: 6)
+                    }
+                }
+                .frame(height: 18, alignment: .center)
+
+                if let memory {
+                    Text("共 \(formatter.memory(memory.totalBytes)) · \(memory.memoryPressure.label)")
+                        .font(.system(size: 9.5).monospacedDigit())
+                        .foregroundStyle(memory.memoryPressure == .normal
+                                         ? Design.Palette.tertiaryText : pressureTint)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                } else {
+                    Text(MetricFormatter.unavailable)
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(Design.Palette.tertiaryText)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
+
+    private var gpuHeroCard: some View {
+        let gpu = engine.gpu.value?.primary
+        let util = gpu?.utilization ?? 0
+        let baseTint = Design.Palette.metric(.gpu)
+        let activeTint = Design.Palette.loadTint(for: util, base: baseTint)
+        let expanded = isExpanded(.gpu)
+
+        return CockpitCardButton(isSelected: expanded, accent: activeTint, action: { toggle(.gpu) }) {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 5) {
+                    Circle().fill(activeTint).frame(width: 6, height: 6)
+                    Text("GPU")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Design.Palette.secondaryText)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 8, weight: .semibold))
+                        .foregroundStyle(Design.Palette.quaternaryText)
+                        .rotationEffect(.degrees(expanded ? 90 : 0))
+                }
+
+                Text(gpu?.utilization.map { formatter.percent($0) } ?? MetricFormatter.unavailable)
+                    .font(.system(size: 20, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(util >= 0.88 ? Design.Palette.critical : Design.Palette.primaryText)
+                    .lineLimit(1)
+                    .contentTransition(.numericText())
+
+                HeroSparkline(samples: engine.history[.gpuUtilization], tint: activeTint, height: 18)
+
+                if let used = gpu?.vramUsedBytes {
+                    Text("占用 \(formatter.memory(used))")
                         .font(.system(size: 9.5).monospacedDigit())
                         .foregroundStyle(Design.Palette.tertiaryText)
                         .lineLimit(1)
-                    } else {
-                        Color.clear.frame(height: 22)
-                    }
-                }
-                .frame(height: 22, alignment: .center)
-
-                HStack(spacing: Design.Space.xs) {
-                    Text("压力")
+                        .minimumScaleFactor(0.85)
+                } else {
+                    Text(gpu?.name ?? MetricFormatter.unavailable)
+                        .font(.system(size: 9.5))
                         .foregroundStyle(Design.Palette.tertiaryText)
-                    if let memory {
-                        Text("\(memory.memoryPressure.label) · \(formatter.percent(memory.pressureFraction))")
-                            .foregroundStyle(memory.memoryPressure == .normal
-                                             ? Design.Palette.secondaryText : pressureTint)
-                    } else {
-                        Text(MetricFormatter.unavailable)
-                            .foregroundStyle(Design.Palette.tertiaryText)
-                    }
+                        .lineLimit(1)
                 }
-                .font(Design.Text.caption.monospacedDigit())
-                .lineLimit(1)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
@@ -267,8 +269,8 @@ struct PanelCockpitView: View {
         if let cpu = engine.cpu.value, !cpu.perCore.isEmpty {
             let efficiency = cores(cpu, of: .efficiency)
             let performance = cores(cpu, of: .performance)
-            let cpuTint = Design.Palette.metric(.cpu)
-            let eTint = Color(nsColor: .systemTeal).opacity(0.85)
+            let pTint = Design.Palette.metric(.cpu)
+            let eTint = Design.Palette.efficiencyCore
 
             CockpitStaticCard {
                 if efficiency.isEmpty || performance.isEmpty {
@@ -278,7 +280,7 @@ struct PanelCockpitView: View {
                         prefix: "C",
                         loads: cpu.perCore,
                         busy: cpu.total.busy,
-                        tint: cpuTint
+                        tint: pTint
                     )
                 } else {
                     VStack(alignment: .leading, spacing: Design.Space.m) {
@@ -288,7 +290,7 @@ struct PanelCockpitView: View {
                             prefix: "P",
                             loads: performance,
                             busy: cpu.performanceBusy,
-                            tint: cpuTint
+                            tint: pTint
                         )
                         PanelCoreClusterSection(
                             title: "能效核 (E)",
@@ -309,151 +311,7 @@ struct PanelCockpitView: View {
         return zip(cpu.perCore, cpu.coreKinds).compactMap { $0.1 == kind ? $0.0 : nil }
     }
 
-    // MARK: - Tier 3: Calm 2×2 Secondary Grid
-
-    private var secondaryGrid: some View {
-        Grid(horizontalSpacing: Design.Space.s, verticalSpacing: Design.Space.s) {
-            GridRow {
-                gpuTile
-                networkTile
-            }
-            GridRow {
-                diskTile
-                thermalTile
-            }
-        }
-    }
-
-    private var gpuTile: some View {
-        let gpu = engine.gpu.value?.primary
-        let util = gpu?.utilization
-        let alertColor: Color? = {
-            guard let util else { return nil }
-            if util >= 0.85 { return Color(nsColor: .systemRed) }
-            if util >= 0.30 { return Design.Palette.metric(.gpu) }
-            return nil
-        }()
-        let value = util.map { formatter.percent($0) } ?? (gpu?.name ?? MetricFormatter.unavailable)
-
-        return SecondaryMetricTile(
-            title: "显卡 GPU",
-            symbol: "cube.transparent",
-            value: value,
-            subtext: gpu?.vramUsedBytes.map { "占用 \(formatter.memory($0))" },
-            fraction: util,
-            alertTint: alertColor,
-            isSelected: isExpanded(.gpu),
-            action: { toggle(.gpu) }
-        )
-    }
-
-    private var networkTile: some View {
-        let net = engine.network.value
-        let down = net.map { "↓ \(formatter.networkRate($0.downloadBytesPerSecond))" } ?? MetricFormatter.unavailable
-        let up = net.map { "↑ \(formatter.networkRate($0.uploadBytesPerSecond))" }
-        let offlineAlert: Color? = (net?.connectionType == ConnectionType.none) ? Color(nsColor: .systemRed) : nil
-
-        return SecondaryMetricTile(
-            title: "网络",
-            symbol: "network",
-            value: down,
-            subtext: up,
-            fraction: nil,
-            alertTint: offlineAlert,
-            isSelected: isExpanded(.network),
-            action: { toggle(.network) }
-        )
-    }
-
-    private var diskTile: some View {
-        let root = engine.disk.value?.rootVolume
-        let usedFrac = root?.usedFraction
-        let alertColor: Color? = {
-            guard let usedFrac else { return nil }
-            if usedFrac >= 0.93 { return Color(nsColor: .systemRed) }
-            if usedFrac >= 0.85 { return Color(nsColor: .systemOrange) }
-            return nil
-        }()
-        let freeText = root.map { "\(formatter.storage($0.availableBytes)) 可用" } ?? MetricFormatter.unavailable
-        let totalText = root.map { "已用 \(formatter.percent($0.usedFraction))" }
-
-        return SecondaryMetricTile(
-            title: "磁盘",
-            symbol: "internaldrive",
-            value: freeText,
-            subtext: totalText,
-            fraction: usedFrac,
-            alertTint: alertColor,
-            isSelected: isExpanded(.disk),
-            action: { toggle(.disk) }
-        )
-    }
-
-    private var thermalTile: some View {
-        let thermal = engine.thermal.value
-        let temp = thermal?.cpuCelsius
-        let alertColor: Color? = {
-            if let pressure = thermal?.pressure, pressure >= .serious {
-                return Color(nsColor: .systemRed)
-            }
-            guard let temp else { return nil }
-            if temp >= 85 { return Color(nsColor: .systemRed) }
-            if temp >= 70 { return Color(nsColor: .systemOrange) }
-            return nil
-        }()
-        let value = temp.map { formatter.temperature($0) } ?? (thermal?.pressure.label ?? MetricFormatter.unavailable)
-        let fanSub: String? = {
-            if let fan = thermal?.fans.first, fan.currentRPM > 0 {
-                return formatter.rpm(fan.currentRPM)
-            }
-            return thermal?.pressure.label
-        }()
-        let frac = temp.map { min(max(($0 - 30) / 70, 0), 1) }
-
-        return SecondaryMetricTile(
-            title: "温度与风扇",
-            symbol: "thermometer.medium",
-            value: value,
-            subtext: fanSub,
-            fraction: frac,
-            alertTint: alertColor,
-            isSelected: isExpanded(.thermal),
-            action: { toggle(.thermal) }
-        )
-    }
-
-    private var batteryTile: some View {
-        let power = engine.power.value
-        let pct = power?.percentage
-        let frac = pct.map { $0 / 100 }
-        let alertColor: Color? = {
-            guard let power, power.hasBattery, let pct else { return nil }
-            if !power.isCharging && pct <= 20 { return Color(nsColor: .systemRed) }
-            if !power.isCharging && pct <= 30 { return Color(nsColor: .systemOrange) }
-            if power.isCharging { return Color(nsColor: .systemGreen) }
-            return nil
-        }()
-        let value = pct.map { formatter.percentValue($0) } ?? "电源供电"
-        let sub: String? = {
-            guard let power else { return nil }
-            if power.isCharging { return "充电中" }
-            if let left = power.timeToEmpty { return "剩余 \(formatter.duration(left))" }
-            return nil
-        }()
-
-        return SecondaryMetricTile(
-            title: "电池与电源",
-            symbol: power?.hasBattery == true ? "battery.100" : "powerplug",
-            value: value,
-            subtext: sub,
-            fraction: frac,
-            alertTint: alertColor,
-            isSelected: isExpanded(.battery),
-            action: { toggle(.battery) }
-        )
-    }
-
-    // MARK: - Tier 4: Top Processes (Always Visible)
+    // MARK: - Tier 3: Top 4 Processes
 
     private var topProcessesCard: some View {
         let sortKey = settings.settings.panel.processSort
@@ -469,7 +327,7 @@ struct PanelCockpitView: View {
                             .foregroundStyle(Design.Palette.tertiaryText)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
-                            .background(Design.Palette.track.opacity(0.6), in: Capsule())
+                            .background(Design.Palette.track.opacity(0.7), in: Capsule())
                     }
                     Spacer(minLength: Design.Space.s)
                     QuietSegmentedControl(
@@ -558,9 +416,57 @@ struct PanelCockpitView: View {
             Spacer(minLength: Design.Space.m)
             Text(value)
                 .font(Design.Text.value)
-                .foregroundStyle(highlight ? Color(nsColor: .systemOrange) : Design.Palette.secondaryText)
+                .foregroundStyle(highlight ? Design.Palette.warning : Design.Palette.secondaryText)
                 .lineLimit(1)
                 .frame(width: 58, alignment: .trailing)
+        }
+    }
+
+    // MARK: - Tier 4: Quiet Single-Row Auxiliary Strip
+
+    private var auxiliaryStrip: some View {
+        let root = engine.disk.value?.rootVolume
+        let diskText = root.map { "\(formatter.storage($0.availableBytes)) 可用" } ?? MetricFormatter.unavailable
+        let diskAlert: Color? = {
+            guard let f = root?.usedFraction else { return nil }
+            if f >= 0.93 { return Design.Palette.critical }
+            if f >= 0.85 { return Design.Palette.warning }
+            return nil
+        }()
+
+        let thermal = engine.thermal.value
+        let tempText = thermal?.cpuCelsius.map { formatter.temperature($0) }
+            ?? (thermal?.pressure.label ?? MetricFormatter.unavailable)
+        let tempAlert: Color? = {
+            if let p = thermal?.pressure, p >= .serious { return Design.Palette.critical }
+            guard let t = thermal?.cpuCelsius else { return nil }
+            if t >= 85 { return Design.Palette.critical }
+            if t >= 70 { return Design.Palette.warning }
+            return nil
+        }()
+
+        let net = engine.network.value
+        let netText = net.map { "↓ \(formatter.menuBarNetworkRate($0.downloadBytesPerSecond, compact: true))" }
+            ?? MetricFormatter.unavailable
+        let netAlert: Color? = (net?.connectionType == ConnectionType.none) ? Design.Palette.critical : nil
+
+        return HStack(spacing: 6) {
+            AuxiliaryPill(symbol: "internaldrive", label: "磁盘", value: diskText,
+                          alertTint: diskAlert, isSelected: isExpanded(.disk)) { toggle(.disk) }
+            AuxiliaryPill(symbol: "thermometer.medium", label: "温度", value: tempText,
+                          alertTint: tempAlert, isSelected: isExpanded(.thermal)) { toggle(.thermal) }
+            AuxiliaryPill(symbol: "network", label: "网络", value: netText,
+                          alertTint: netAlert, isSelected: isExpanded(.network)) { toggle(.network) }
+            if showsBattery {
+                let pct = engine.power.value?.percentage.map { formatter.percentValue($0) } ?? "电源"
+                let batAlert: Color? = {
+                    guard let p = engine.power.value, p.hasBattery, let v = p.percentage else { return nil }
+                    if !p.isCharging && v <= 20 { return Design.Palette.critical }
+                    return nil
+                }()
+                AuxiliaryPill(symbol: "battery.100", label: "电量", value: pct,
+                              alertTint: batAlert, isSelected: isExpanded(.battery)) { toggle(.battery) }
+            }
         }
     }
 
@@ -650,7 +556,10 @@ struct PanelCockpitView: View {
         CockpitDrawerCard(title: "网络详情", accent: Design.Palette.secondaryText, onClose: { toggle(.network) }) {
             MetricContent(engine.network) { network in
                 VStack(alignment: .leading, spacing: Design.Space.s) {
-                    var entries = [PanelDetailEntry("上传速率", formatter.networkRate(network.uploadBytesPerSecond))]
+                    var entries = [
+                        PanelDetailEntry("下载速率", formatter.networkRate(network.downloadBytesPerSecond)),
+                        PanelDetailEntry("上传速率", formatter.networkRate(network.uploadBytesPerSecond)),
+                    ]
                     let _ = {
                         if let ip = network.localIPv4 {
                             entries.append(PanelDetailEntry("局域网 IP", ip))
@@ -821,8 +730,8 @@ private struct CockpitCardButton<Content: View>: View {
     var body: some View {
         Button(action: action) {
             content
-                .padding(.horizontal, Design.Space.l)
-                .padding(.vertical, 10)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 9)
                 .background(
                     RoundedRectangle(cornerRadius: Design.Radius.card, style: .continuous)
                         .fill(isHovering ? Design.Palette.track.opacity(0.45) : Design.Palette.cardFill)
@@ -881,83 +790,44 @@ private struct CockpitDrawerCard<Content: View>: View {
     }
 }
 
-/// Calm secondary metric tile: quiet neutral grey at rest, lights up semantically only when
-/// `alertTint` is non-nil (high load / high temperature / low disk / offline).
-private struct SecondaryMetricTile: View {
-    let title: String
+/// Compact quiet pill for secondary metrics at the bottom of the cockpit.
+private struct AuxiliaryPill: View {
     let symbol: String
+    let label: String
     let value: String
-    let subtext: String?
-    let fraction: Double?
     let alertTint: Color?
     let isSelected: Bool
     let action: () -> Void
 
     @State private var isHovering = false
 
-    private var iconTint: Color {
-        alertTint ?? Design.Palette.secondaryText
-    }
-
-    private var barTint: Color {
-        alertTint ?? Design.Palette.secondaryText.opacity(0.75)
-    }
-
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 5) {
-                    Image(systemName: symbol)
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(iconTint)
-                    Text(title)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Design.Palette.secondaryText)
-                        .lineLimit(1)
-                    Spacer(minLength: 2)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 8, weight: .semibold))
-                        .foregroundStyle(Design.Palette.quaternaryText)
-                        .rotationEffect(.degrees(isSelected ? 90 : 0))
-                }
-
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(value)
-                        .font(.system(size: 13.5, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(alertTint ?? Design.Palette.primaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-                        .contentTransition(.numericText())
-                    Spacer(minLength: 2)
-                    if let subtext {
-                        Text(subtext)
-                            .font(.system(size: 9.5).monospacedDigit())
-                            .foregroundStyle(Design.Palette.tertiaryText)
-                            .lineLimit(1)
-                    }
-                }
-
-                if let fraction {
-                    CapacityBar(fraction: fraction, tint: barTint, height: 3)
-                } else {
-                    Color.clear.frame(height: 3)
-                }
+            HStack(spacing: 4) {
+                Image(systemName: symbol)
+                    .font(.system(size: 9.5, weight: .medium))
+                    .foregroundStyle(alertTint ?? Design.Palette.tertiaryText)
+                Text(value)
+                    .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                    .foregroundStyle(alertTint ?? Design.Palette.secondaryText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .frame(maxWidth: .infinity)
             .background(
-                RoundedRectangle(cornerRadius: Design.Radius.card, style: .continuous)
-                    .fill(isHovering ? Design.Palette.track.opacity(0.45) : Design.Palette.cardFill)
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(isHovering ? Design.Palette.track.opacity(0.55) : Design.Palette.cardFill)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: Design.Radius.card, style: .continuous)
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .strokeBorder(isSelected
                                   ? (alertTint ?? Design.Palette.accent).opacity(0.55)
                                   : (alertTint?.opacity(0.32) ?? Design.Palette.cardBorder),
                                   lineWidth: isSelected ? 1 : Design.Space.hairline)
             )
-            .contentShape(RoundedRectangle(cornerRadius: Design.Radius.card, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         }
         .buttonStyle(.plain)
         .onHover { hovering in
@@ -965,10 +835,11 @@ private struct SecondaryMetricTile: View {
                 isHovering = hovering
             }
         }
+        .help("点击查看\(label)详情")
     }
 }
 
-/// Frameless live sparkline for the CPU Hero Card — zero axes, zero labels, pure visual pulse.
+/// Frameless live sparkline for Hero Cards — zero axes, zero labels, pure visual pulse.
 private struct HeroSparkline: View {
     let samples: SampleRing
     let tint: Color
@@ -985,11 +856,11 @@ private struct HeroSparkline: View {
                 ZStack {
                     PlotShape(fillPath)
                         .fill(LinearGradient(
-                            colors: [tint.opacity(0.28), tint.opacity(0.02)],
+                            colors: [tint.opacity(0.24), tint.opacity(0.02)],
                             startPoint: .top, endPoint: .bottom
                         ))
                     PlotShape(linePath)
-                        .stroke(tint, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+                        .stroke(tint, style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
                 }
             } else {
                 Rectangle()
@@ -1003,8 +874,7 @@ private struct HeroSparkline: View {
     }
 
     private func plotPoints(values: [Float], in rect: CGRect) -> [CGPoint] {
-        // Keep last ~45 samples for a crisp, lively pulse rather than squashed noise.
-        let slice = values.suffix(45)
+        let slice = values.suffix(40)
         let count = slice.count
         let stepX = rect.width / CGFloat(max(count - 1, 1))
         let padY: CGFloat = 1.5

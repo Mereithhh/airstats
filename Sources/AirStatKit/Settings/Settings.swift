@@ -267,9 +267,7 @@ public struct MenuBarSettings: Sendable, Codable, Equatable {
     public static let defaultItems: [MenuBarItemConfig] = [
         MenuBarItemConfig(metric: .cpuUsage, style: .meter, showsCaption: true),
         MenuBarItemConfig(metric: .memoryUsage, style: .meter, showsCaption: true),
-        MenuBarItemConfig(metric: .gpuUsage, style: .text, showsCaption: true),
-        MenuBarItemConfig(metric: .networkThroughput, style: .stackedPair, showsCaption: false),
-        MenuBarItemConfig(metric: .cpuTemperature, style: .text, showsCaption: true),
+        MenuBarItemConfig(metric: .gpuUsage, style: .meter, showsCaption: true),
     ]
 
     public var enabledItems: [MenuBarItemConfig] { items.filter(\.isEnabled) }
@@ -343,7 +341,7 @@ public struct PanelSettings: Sendable, Codable, Equatable {
     /// What Top Processes ranks by, picked in the module itself.
     public var processSort: ProcessSortKey
 
-    public static let width: Double = 408
+    public static let width: Double = 420
     /// Previously `processRowCount`.
     public static let processRowCount = 4
     /// Instant culprit ranking across CPU, memory, disk and energy.

@@ -203,17 +203,17 @@ public struct StackedCompositionBar: View {
 }
 
 extension CompositionSegment {
-    /// Classic 4-colour macOS memory breakdown (App blue, Wired orange, Compressed purple, Cached green).
+    /// Harmonised 4-colour memory breakdown matching the Pro Instrument palette.
     public static func memory(_ memory: MemorySnapshot) -> [CompositionSegment] {
         [
             CompositionSegment(id: "app", label: "应用", shortLabel: "应用",
-                               value: Double(memory.appBytes), tint: Color(nsColor: .systemBlue)),
+                               value: Double(memory.appBytes), tint: Design.Palette.defaultMetric(.cpu)),
             CompositionSegment(id: "wired", label: "联动", shortLabel: "联动",
-                               value: Double(memory.wiredBytes), tint: Color(nsColor: .systemOrange)),
+                               value: Double(memory.wiredBytes), tint: Design.Palette.warning),
             CompositionSegment(id: "compressed", label: "压缩", shortLabel: "压缩",
-                               value: Double(memory.compressedBytes), tint: Color(nsColor: .systemPurple)),
+                               value: Double(memory.compressedBytes), tint: Design.Palette.defaultMetric(.gpu)),
             CompositionSegment(id: "cached", label: "缓存", shortLabel: "缓存",
-                               value: Double(memory.cachedBytes), tint: Color(nsColor: .systemGreen)),
+                               value: Double(memory.cachedBytes), tint: Design.Palette.defaultMetric(.memory)),
             CompositionSegment(id: "free", label: "空闲", shortLabel: "空闲",
                                value: Double(memory.freeBytes),
                                tint: Design.Palette.track, isRemainder: true),

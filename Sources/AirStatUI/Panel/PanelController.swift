@@ -53,7 +53,19 @@ public final class PanelController: NSObject, NSWindowDelegate {
     /// byte of it for the life of the process. Rebuilding costs 27 ms, which is far too
     /// much to pay on a panel the user opens every few minutes — so the window survives
     /// bursts of use and is only released once the panel has genuinely been left alone.
-    private static let windowReleaseDelay: Duration = .seconds(120)
+    /// Keep the warm panel window alive for 30 minutes of idle so reopening is instantaneous.
+    private static let windowReleaseDelay: Duration = .seconds(1800)
+
+    /// Builds the panel window offscreen right after launch so the very first click
+    /// never pays SwiftUI / NSGlassEffectView cold-start latency.
+    public func prewarm() {
+        guard window == nil else { return }
+        let w = existingOrNewWindow()
+        layout?.isPresented = true
+        w.contentView?.layoutSubtreeIfNeeded()
+        layout?.hiddenHeight = w.contentView?.fittingSize.height ?? 520
+        layout?.isPresented = false
+    }
 
     public init(engine: MetricsEngine, settings: SettingsStore, updates: SoftwareUpdater? = nil) {
         self.engine = engine
@@ -81,30 +93,21 @@ public final class PanelController: NSObject, NSWindowDelegate {
     public func show(anchoredTo anchor: NSRect?, on screen: NSScreen?) {
         releaseTask?.cancel()
         releaseTask = nil
+        // Notify engine first so background collectors begin refreshing immediately.
+        isVisible = true
         let window = existingOrNewWindow()
         layout?.isPresented = true
         lastAnchor = anchor
         lastScreen = screen ?? anchor.flatMap(Self.screen(containing:))
         presentation &+= 1
 
+        // Force synchronous SwiftUI layout before positioning & displaying so the panel
+        // never opens blank or resizes visibly on the first frame.
+        window.contentView?.layoutSubtreeIfNeeded()
         position(window, anchoredTo: anchor, on: lastScreen)
-        window.alphaValue = 0
-        // Ordering front "regardless" is what lets a menu bar app show a window while
-        // another app stays active; `makeKeyAndOrderFront` would activate AirStat.
+        window.alphaValue = 1
         window.orderFrontRegardless()
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = motionDuration
-            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            window.animator().alphaValue = 1
-        }
-        // Deliberately no `makeKey()`. Making a panel key programmatically activates
-        // AirStat even when the panel is `.nonactivatingPanel` — measured, not assumed —
-        // and the frontmost app loses focus the instant the user glances at their CPU
-        // usage. The panel still *can* become key (`canBecomeKey` is true), so clicking
-        // a control inside it hands it the keyboard without activating the app, which
-        // is exactly what a non-activating panel is for.
         installDismissMonitors()
-        isVisible = true
         WindowLog.log("panel shown frame=\(window.frame) key=\(window.isKeyWindow) appActive=\(NSApp.isActive) monitors=\(activeEventMonitorCount)")
     }
 

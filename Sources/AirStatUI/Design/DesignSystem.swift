@@ -97,71 +97,86 @@ public enum Design {
             return defaultMetric(id)
         }
 
-        /// What `metric` returns with no override in place. Public so the colour
-        /// editor can show what "Default" means and reset back to it.
+        /// Pro Instrument semantic palette — calibrated for dark & light translucent glass
+        /// with matched perceptual luminance and restrained saturation.
         public static func defaultMetric(_ id: CollectorID) -> Color {
+            Color(nsColor: defaultMetricNSColor(id))
+        }
+
+        public static func defaultMetricNSColor(_ id: CollectorID) -> NSColor {
             switch id {
-            case .cpu: return Color(nsColor: .systemBlue)
-            case .memory: return Color(nsColor: .systemGreen)
-            case .gpu: return Color(nsColor: .systemPurple)
-            case .network: return Color(nsColor: .systemTeal)
-            case .disk: return Color(nsColor: .systemIndigo)
-            case .power: return Color(nsColor: .systemGreen)
-            case .thermal: return Color(nsColor: .systemOrange)
-            case .processes: return Color(nsColor: .systemGray)
-            case .system: return Color(nsColor: .systemGray)
+            case .cpu:
+                return dynamicColor(dark: (0.376, 0.647, 0.980), light: (0.145, 0.388, 0.922)) // #60A5FA / #2563EB
+            case .memory:
+                return dynamicColor(dark: (0.290, 0.824, 0.584), light: (0.086, 0.639, 0.290)) // #4AD295 / #16A34A
+            case .gpu:
+                return dynamicColor(dark: (0.655, 0.545, 0.980), light: (0.486, 0.227, 0.929)) // #A78BFA / #7C3AED
+            case .network:
+                return dynamicColor(dark: (0.353, 0.784, 0.847), light: (0.055, 0.525, 0.647)) // #5AC8D8 / #0E86A5
+            case .disk:
+                return dynamicColor(dark: (0.506, 0.549, 0.973), light: (0.310, 0.275, 0.898)) // #818CF8 / #4F46E5
+            case .power:
+                return dynamicColor(dark: (0.290, 0.824, 0.584), light: (0.086, 0.639, 0.290))
+            case .thermal:
+                return dynamicColor(dark: (0.945, 0.655, 0.322), light: (0.851, 0.467, 0.024)) // #F1A752 / #D97706
+            case .processes, .system:
+                return .secondaryLabelColor
             }
         }
 
-        /// Track behind bars, rings and gauges.
-        ///
-        /// A bar whose track is invisible communicates magnitude while withholding
-        /// scale: 97% and 79% look identical because the eye cannot see where either
-        /// ends. `quaternaryLabelColor` at 45% measured 1.07:1 against the panel
-        /// material — effectively no track at all. This is deliberately strong enough
-        /// to read as a bounded container in both appearances.
-        /// Do NOT apply additional opacity to this at the call site — it is already
-        /// tuned to land near 1.75:1 against the panel material, and stacking another
-        /// `.opacity()` on it is what put the measured track back at 1.19:1.
+        /// Softer sibling tone for Efficiency cores so P-cores and E-cores read as one cohesive CPU family.
+        public static let efficiencyCore = Color(nsColor: dynamicColor(
+            dark: (0.490, 0.706, 0.894),   // #7DB4E4 muted ice blue
+            light: (0.376, 0.584, 0.831)   // #6095D4
+        ))
+
+        /// Restrained amber & coral alert tones.
+        public static let warning = Color(nsColor: warningNSColor)
+        public static let critical = Color(nsColor: criticalNSColor)
+
+        public static let warningNSColor = dynamicColor(
+            dark: (0.961, 0.663, 0.259),   // #F5A942
+            light: (0.851, 0.467, 0.024)   // #D97706
+        )
+
+        public static let criticalNSColor = dynamicColor(
+            dark: (0.941, 0.392, 0.392),   // #F06464
+            light: (0.863, 0.149, 0.149)   // #DC2626
+        )
+
+        private static func dynamicColor(dark: (CGFloat, CGFloat, CGFloat),
+                                         light: (CGFloat, CGFloat, CGFloat)) -> NSColor {
+            NSColor(name: nil) { appearance in
+                let c = appearance.isDark ? dark : light
+                return NSColor(srgbRed: c.0, green: c.1, blue: c.2, alpha: 1)
+            }
+        }
+
         public static let track = Color(nsColor: NSColor(name: nil) { appearance in
             appearance.isDark
-                ? NSColor(white: 1, alpha: 0.16)
-                : NSColor(white: 0, alpha: 0.14)
+                ? NSColor(white: 1, alpha: 0.11)
+                : NSColor(white: 0, alpha: 0.09)
         })
 
         /// Subtle raised card surface inside the glass panel.
         public static let cardFill = Color(nsColor: NSColor(name: nil) { appearance in
             appearance.isDark
-                ? NSColor(white: 1, alpha: 0.055)
-                : NSColor(white: 1, alpha: 0.45)
+                ? NSColor(white: 1, alpha: 0.048)
+                : NSColor(white: 1, alpha: 0.52)
         })
 
         /// Hairline rim around each module card.
         public static let cardBorder = Color(nsColor: NSColor(name: nil) { appearance in
             appearance.isDark
-                ? NSColor(white: 1, alpha: 0.09)
-                : NSColor(white: 0, alpha: 0.08)
+                ? NSColor(white: 1, alpha: 0.075)
+                : NSColor(white: 0, alpha: 0.065)
         })
 
         /// Subtle accent colour shift under heavy load for bars and core cells.
         public static func loadTint(for fraction: Double, base: Color) -> Color {
-            if fraction >= 0.85 { return Color(nsColor: .systemRed) }
-            if fraction >= 0.65 { return Color(nsColor: .systemOrange) }
+            if fraction >= 0.88 { return critical }
+            if fraction >= 0.70 { return warning }
             return base
-        }
-
-        public static func defaultMetricNSColor(_ id: CollectorID) -> NSColor {
-            switch id {
-            case .cpu: return .systemBlue
-            case .memory: return .systemGreen
-            case .gpu: return .systemPurple
-            case .network: return .systemTeal
-            case .disk: return .systemIndigo
-            case .power: return .systemGreen
-            case .thermal: return .systemOrange
-            case .processes: return .systemGray
-            case .system: return .systemGray
-            }
         }
     }
 
