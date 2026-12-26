@@ -786,6 +786,7 @@ public struct KeyboardShortcut: Sendable, Codable, Equatable, Hashable {
 
 public enum ShortcutAction: String, Sendable, Codable, CaseIterable, Equatable, Hashable {
     case togglePanel = "togglePanel"
+    case toggleDashboard = "toggleDashboard"
     // The raw value is what a saved binding is keyed by on disk, so it stays
     // "toggleOverlay" even though the feature is now the desktop widget.
     case toggleDesktopWidget = "toggleOverlay"
@@ -795,6 +796,7 @@ public enum ShortcutAction: String, Sendable, Codable, CaseIterable, Equatable, 
     public var label: String {
         switch self {
         case .togglePanel: return "显示 / 隐藏状态面板"
+        case .toggleDashboard: return "显示 / 隐藏桌面仪表盘"
         case .toggleDesktopWidget: return "显示 / 隐藏桌面组件"
         case .toggleMenuBarItem: return "显示 / 隐藏菜单栏图标"
         case .openSettings: return "打开设置"

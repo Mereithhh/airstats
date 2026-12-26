@@ -49,6 +49,8 @@ final class AppCoordinator {
     // MARK: Lifecycle
 
     func start() {
+        DashboardWindowController.applyAppearance(settingsStore.settings.general.appearance)
+
         statusItem.onPrimaryAction = { [weak self] in self?.togglePanel() }
         statusItem.onSecondaryAction = { [weak self] in self?.showContextMenu() }
         statusItem.onVisibilityChange = { [weak self] visible in
@@ -81,6 +83,7 @@ final class AppCoordinator {
             guard let self else { return }
             switch action {
             case .togglePanel: self.togglePanel()
+            case .toggleDashboard: self.toggleDashboard()
             case .toggleDesktopWidget: self.toggleDesktopWidget()
             case .toggleMenuBarItem: self.toggleMenuBarItem()
             case .openSettings: self.showSettings()
@@ -159,6 +162,14 @@ final class AppCoordinator {
     func showDashboard() {
         panel.hide()
         dashboard.show()
+    }
+
+    private func toggleDashboard() {
+        if dashboard.isVisible {
+            dashboard.close()
+        } else {
+            showDashboard()
+        }
     }
 
     func showSettings() {

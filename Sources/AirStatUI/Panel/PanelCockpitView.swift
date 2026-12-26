@@ -426,6 +426,7 @@ struct PanelCockpitView: View {
         let baseTint = Design.Palette.metric(.gpu)
         let activeTint = Design.Palette.loadTint(for: util, base: baseTint)
         let expanded = isExpanded(.gpu)
+        let localLLM = engine.processes.value.flatMap { ProcessInspector.detectLocalLLM(in: $0.processes) }
 
         return CockpitCardButton(isSelected: expanded, accent: activeTint,
                                  ambientGlow: activeTint, shortcutHint: "3",
@@ -436,6 +437,14 @@ struct PanelCockpitView: View {
                     Text("GPU")
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(Design.Palette.secondaryText)
+                    if let localLLM {
+                        Text(localLLM.name)
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(baseTint)
+                            .padding(.horizontal, 4.5)
+                            .padding(.vertical, 1)
+                            .background(Capsule().fill(baseTint.opacity(0.15)))
+                    }
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right")
                         .font(.system(size: 8.5, weight: .semibold))
@@ -1085,11 +1094,12 @@ struct PanelCockpitView: View {
                     .frame(width: 24, height: 24)
                     .background(
                         RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(showPillPicker ? Design.Palette.track.opacity(0.65) : Design.Palette.cardFill)
+                            .fill(showPillPicker ? Design.Palette.wellHoverFill : Design.Palette.wellFill)
                     )
                     .overlay(
                         RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .strokeBorder(Design.Palette.cardBorder, lineWidth: Design.Space.hairline)
+                            .strokeBorder(showPillPicker ? Design.Palette.accent.opacity(0.45) : Color.clear,
+                                          lineWidth: Design.Space.hairline)
                     )
                     .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
             }
@@ -1394,6 +1404,9 @@ struct PanelCockpitView: View {
                                 }
                                 if let t = device.tilerUtilization {
                                     entries.append(PanelDetailEntry("平铺器", formatter.percent(t)))
+                                }
+                                if let llm = engine.processes.value.flatMap({ ProcessInspector.detectLocalLLM(in: $0.processes) }) {
+                                    entries.append(PanelDetailEntry("本地模型", "\(llm.name) · \(formatter.memory(llm.memoryBytes))"))
                                 }
                             }()
                             if !entries.isEmpty { PanelDetailGrid(entries: entries) }
@@ -1892,14 +1905,14 @@ private struct AuxiliaryPill: View {
             .padding(.vertical, 5)
             .background(
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(isHovering ? Design.Palette.track.opacity(0.55) : Design.Palette.cardFill)
+                    .fill(isSelected || isHovering ? Design.Palette.wellHoverFill : Design.Palette.wellFill)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .strokeBorder(isSelected
-                                  ? (alertTint ?? Design.Palette.accent).opacity(0.55)
-                                  : (alertTint?.opacity(0.32) ?? Design.Palette.cardBorder),
-                                  lineWidth: isSelected ? 1 : Design.Space.hairline)
+                                  ? (alertTint ?? Design.Palette.accent).opacity(0.50)
+                                  : (alertTint?.opacity(0.32) ?? Color.clear),
+                                  lineWidth: isSelected ? 0.9 : Design.Space.hairline)
             )
             .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         }

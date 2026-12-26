@@ -41,7 +41,7 @@ public struct DashboardView: View {
             windowFrostedTint
 
             VStack(spacing: 0) {
-                DashboardTitleBar(engine: engine, windowState: windowState, onOpenSettings: { actions.openSettings() })
+                DashboardTitleBar(engine: engine, settings: settings, windowState: windowState, onOpenSettings: { actions.openSettings() })
                 Rectangle()
                     .fill(Design.Palette.primaryText.opacity(colorScheme == .dark ? 0.065 : 0.075))
                     .frame(height: 0.75)
@@ -109,11 +109,20 @@ public struct DashboardView: View {
 
 private struct DashboardTitleBar: View {
     let engine: MetricsEngine
+    let settings: SettingsStore
     let windowState: DashboardWindowState?
     let onOpenSettings: () -> Void
 
     @Environment(\.metricFormatter) private var formatter
     @Environment(\.colorScheme) private var colorScheme
+
+    private func appearanceIcon(for mode: AppearanceMode) -> String {
+        switch mode {
+        case .system: return "circle.lefthalf.filled"
+        case .dark: return "moon.fill"
+        case .light: return "sun.max.fill"
+        }
+    }
 
     var body: some View {
         let sys = engine.system.value
@@ -121,6 +130,7 @@ private struct DashboardTitleBar: View {
         let osTag = sys.flatMap { !$0.osVersion.isEmpty ? "\($0.osName.isEmpty ? "macOS" : $0.osName) \($0.osVersion)" : nil }
         let uptimeTag = sys.map { "已运行 \(formatter.uptime($0.uptime))" }
         let meta = [model, osTag, uptimeTag].compactMap { $0 }.joined(separator: " · ")
+        let appearanceMode = settings.settings.general.appearance
 
         HStack(spacing: 10) {
             if windowState != nil {
@@ -147,12 +157,12 @@ private struct DashboardTitleBar: View {
             Spacer(minLength: 8)
 
             if let windowState {
-                titlePillButton(icon: windowState.appearanceMode.icon,
-                                label: windowState.appearanceMode.label,
-                                active: windowState.appearanceMode != .system) {
+                titlePillButton(icon: appearanceIcon(for: appearanceMode),
+                                label: appearanceMode.label,
+                                active: appearanceMode != .system) {
                     windowState.cycleAppearance?()
                 }
-                .help("切换主题外观（跟随系统 / 深色 / 浅色）")
+                .help("全局切换主题外观（跟随系统 / 深色 / 浅色，同步菜单栏与设置）")
 
                 titlePillButton(icon: windowState.isPinned ? "pin.fill" : "pin",
                                 label: windowState.isPinned ? "已置顶" : "置顶",
@@ -803,10 +813,20 @@ private struct DashboardGPUCard: View {
         let baseTint = Design.Palette.metric(.gpu)
         let activeTint = Design.Palette.loadTint(for: util, base: baseTint)
         let gpuTemp = engine.thermal.value?.gpuCelsius.map { formatter.temperature($0) }
+        let localLLM = engine.processes.value.flatMap { ProcessInspector.detectLocalLLM(in: $0.processes) }
 
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
+            HStack(spacing: 6) {
                 dashboardCardTitle("显卡 GPU & Metal", tint: activeTint)
+                if let localLLM {
+                    Text("\(localLLM.name) · \(formatter.memory(localLLM.memoryBytes))")
+                        .font(.system(size: 9.5, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(baseTint)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(baseTint.opacity(0.15)))
+                        .lineLimit(1)
+                }
                 Spacer(minLength: 4)
                 Text([gpu?.coreCount.map { "\($0) 核" }, gpuTemp].compactMap { $0 }.joined(separator: " · "))
                     .font(.system(size: 10).monospacedDigit())

@@ -80,7 +80,60 @@ public struct ProcessAppGroup: Sendable, Equatable, Identifiable {
 ///
 /// Everything here runs only when the user hovers, clicks, or toggles grouping in the
 /// open panel — zero work happens in the background sampling loop.
+/// Lightweight summary of a running local LLM / MLX inference runtime detected from the
+/// already-sampled process table (zero extra syscalls, zero background overhead).
+public struct LocalLLMInference: Sendable, Equatable {
+    public let name: String
+    public let memoryBytes: UInt64
+    public let gpuPercent: Double
+    public let processCount: Int
+}
+
 public enum ProcessInspector {
+
+    private static let localLLMSignatures: [(needle: String, displayName: String)] = [
+        ("omlx", "oMLX"),
+        ("ollama", "Ollama"),
+        ("llama-server", "llama.cpp"),
+        ("llama-cli", "llama.cpp"),
+        ("mlx_lm", "MLX"),
+        ("mlx-lm", "MLX"),
+        ("mlx_vlm", "MLX"),
+        ("lm studio", "LM Studio"),
+        ("lmstudio", "LM Studio"),
+        ("vllm", "vLLM"),
+    ]
+
+    /// Detects the largest active local LLM inference runtime in the sampled process snapshot.
+    /// Returns `nil` when no local inference server holds ≥ 256 MB or a GPU context,
+    /// keeping the UI completely quiet when idle.
+    public static func detectLocalLLM(in processes: [ProcessRow]) -> LocalLLMInference? {
+        var buckets: [String: (bytes: UInt64, gpu: Double, count: Int, hasGPU: Bool)] = [:]
+        for p in processes {
+            let nameLower = p.name.lowercased()
+            let pathLower = p.executablePath?.lowercased() ?? ""
+            guard let match = localLLMSignatures.first(where: { sig in
+                nameLower.contains(sig.needle) || pathLower.contains(sig.needle)
+            }) else { continue }
+            var cur = buckets[match.displayName] ?? (0, 0, 0, false)
+            cur.bytes &+= p.memoryBytes
+            cur.gpu += p.gpuPercent ?? 0
+            cur.count += 1
+            cur.hasGPU = cur.hasGPU || p.hasGPUContext
+            buckets[match.displayName] = cur
+        }
+        guard let top = buckets
+            .filter({ $0.value.bytes >= 256 * 1024 * 1024 || ($0.value.hasGPU && $0.value.bytes >= 64 * 1024 * 1024) })
+            .max(by: { $0.value.bytes < $1.value.bytes }) else {
+            return nil
+        }
+        return LocalLLMInference(
+            name: top.key,
+            memoryBytes: top.value.bytes,
+            gpuPercent: top.value.gpu,
+            processCount: top.value.count
+        )
+    }
 
     /// Finds the outermost `.app` bundle path containing `executablePath`.
     ///

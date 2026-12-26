@@ -3,57 +3,11 @@ import SwiftUI
 import Observation
 import AirStatKit
 
-/// Appearance mode for the standalone Desktop Dashboard window.
-public enum DashboardAppearanceMode: String, CaseIterable, Sendable {
-    case system
-    case dark
-    case light
-
-    var label: String {
-        switch self {
-        case .system: return "跟随系统"
-        case .dark: return "深色"
-        case .light: return "浅色"
-        }
-    }
-
-    var icon: String {
-        switch self {
-        case .system: return "circle.lefthalf.filled"
-        case .dark: return "moon.fill"
-        case .light: return "sun.max.fill"
-        }
-    }
-
-    var next: Self {
-        switch self {
-        case .system: return .dark
-        case .dark: return .light
-        case .light: return .system
-        }
-    }
-
-    var nsAppearance: NSAppearance? {
-        switch self {
-        case .system: return nil
-        case .dark: return NSAppearance(named: .darkAqua)
-        case .light: return NSAppearance(named: .aqua)
-        }
-    }
-}
-
 /// Ephemeral window-level state shared between `DashboardWindowController` and `DashboardView`.
 @MainActor
 @Observable
 final class DashboardWindowState {
     var isPinned = false
-    var appearanceMode: DashboardAppearanceMode = {
-        if let raw = UserDefaults.standard.string(forKey: "AirStatsDashboardAppearance"),
-           let mode = DashboardAppearanceMode(rawValue: raw) {
-            return mode
-        }
-        return .system
-    }()
     @ObservationIgnored var togglePin: (() -> Void)?
     @ObservationIgnored var cycleAppearance: (() -> Void)?
 }
@@ -87,6 +41,16 @@ public final class DashboardWindowController: NSObject, NSWindowDelegate {
         super.init()
     }
 
+    /// Applies the persisted `AppearanceMode` to the entire application (`NSApp.appearance`)
+    /// so the Desktop Dashboard, Menu Bar Panel, Desktop Widget, and Settings stay in sync.
+    public static func applyAppearance(_ mode: AppearanceMode) {
+        switch mode {
+        case .system: NSApp.appearance = nil
+        case .light: NSApp.appearance = NSAppearance(named: .aqua)
+        case .dark: NSApp.appearance = NSAppearance(named: .darkAqua)
+        }
+    }
+
     public func show() {
         isVisible = true
         let w = existingOrNewWindow()
@@ -116,11 +80,17 @@ public final class DashboardWindowController: NSObject, NSWindowDelegate {
         }
 
         state.cycleAppearance = { [weak self] in
-            guard let self, let window = self.window else { return }
-            let next = self.state.appearanceMode.next
-            self.state.appearanceMode = next
-            UserDefaults.standard.set(next.rawValue, forKey: "AirStatsDashboardAppearance")
-            window.appearance = next.nsAppearance
+            guard let self else { return }
+            let current = self.settings.settings.general.appearance
+            let next: AppearanceMode = {
+                switch current {
+                case .system: return .dark
+                case .dark: return .light
+                case .light: return .system
+                }
+            }()
+            self.settings.update { $0.general.appearance = next }
+            Self.applyAppearance(next)
         }
 
         let root = DashboardView(engine: engine, settings: settings, windowState: state)
@@ -151,7 +121,6 @@ public final class DashboardWindowController: NSObject, NSWindowDelegate {
         window.backgroundColor = .clear
         window.isReleasedWhenClosed = false
         window.level = state.isPinned ? .floating : .normal
-        window.appearance = state.appearanceMode.nsAppearance
         window.collectionBehavior = [.fullScreenAuxiliary]
         window.delegate = self
 
