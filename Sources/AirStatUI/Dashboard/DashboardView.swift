@@ -645,11 +645,20 @@ private struct DashboardMemoryCard: View {
             }
         }()
         let segments = memory.map(CompositionSegment.memory) ?? []
+        let gpuAlloc = engine.gpu.value?.primary?.vramAllocatedBytes
 
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
+            HStack(spacing: 6) {
                 dashboardCardTitle("统一内存 · 五段分布", tint: pressureTint)
                 Spacer(minLength: 6)
+                if let gpuAlloc, gpuAlloc >= 256 * 1024 * 1024 {
+                    Text("含 GPU \(formatter.memory(gpuAlloc))")
+                        .font(.system(size: 9.5, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(Design.Palette.metric(.gpu))
+                        .padding(.horizontal, 6.5)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Design.Palette.metric(.gpu).opacity(0.14)))
+                }
                 if let memory {
                     Text("压力 \(memory.memoryPressure.label) · 交换 \(formatter.memory(memory.swapUsedBytes))")
                         .font(.system(size: 10).monospacedDigit())
@@ -761,11 +770,15 @@ private struct DashboardMemoryCard: View {
     private func segmentHint(for seg: CompositionSegment) -> String? {
         switch seg.id {
         case "app":
+            var parts: [String] = []
+            if let gpuAlloc = engine.gpu.value?.primary?.vramAllocatedBytes, gpuAlloc >= 256 * 1024 * 1024 {
+                parts.append("含 GPU Metal \(formatter.memory(gpuAlloc))")
+            }
             if let procs = engine.processes.value?.processes,
                let top = ProcessInspector.group(procs).max(by: { $0.totalMemoryBytes < $1.totalMemoryBytes }) {
-                return "最高 \(top.name) \(formatter.memory(top.totalMemoryBytes))"
+                parts.append("最高 \(top.name) \(formatter.memory(top.totalMemoryBytes))")
             }
-            return "活跃应用程序内存"
+            return parts.isEmpty ? "活跃应用程序内存" : parts.joined(separator: " · ")
         case "wired": return "内核与 Metal 驱动锁定页"
         case "compressed": return "已压缩内存页"
         case "cached": return "文件缓存（可随时回收）"

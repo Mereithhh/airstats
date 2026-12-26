@@ -375,19 +375,31 @@ struct PanelCockpitView: View {
                 .frame(height: 22, alignment: .center)
 
                 if let memory {
+                    let gpuAlloc = engine.gpu.value?.primary?.vramAllocatedBytes
                     if let seg = hoveredMemSeg {
                         let pct = formatter.percent(seg.value / max(Double(memory.totalBytes), 1))
                         let suffix: String = {
-                            if seg.id == "app",
-                               let procs = engine.processes.value?.processes,
-                               let top = ProcessInspector.group(procs).max(by: { $0.totalMemoryBytes < $1.totalMemoryBytes }) {
-                                return " · 最高 \(top.name)"
+                            if seg.id == "app" {
+                                if let gpuAlloc, gpuAlloc >= 256 * 1024 * 1024 {
+                                    return " · 含 GPU \(formatter.memory(gpuAlloc))"
+                                }
+                                if let procs = engine.processes.value?.processes,
+                                   let top = ProcessInspector.group(procs).max(by: { $0.totalMemoryBytes < $1.totalMemoryBytes }) {
+                                    return " · 最高 \(top.name)"
+                                }
                             }
                             return " (\(pct))"
                         }()
                         Text("\(seg.label) \(formatter.memory(UInt64(seg.value)))\(suffix)")
                             .font(.system(size: 10, weight: .medium).monospacedDigit())
                             .foregroundStyle(seg.isRemainder ? Design.Palette.secondaryText : seg.tint)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    } else if let gpuAlloc, gpuAlloc >= 256 * 1024 * 1024 {
+                        Text("共 \(formatter.memory(memory.totalBytes)) · 含 GPU \(formatter.memory(gpuAlloc))")
+                            .font(.system(size: 10).monospacedDigit())
+                            .foregroundStyle(memory.memoryPressure == .normal
+                                             ? Design.Palette.tertiaryText : pressureTint)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
                     } else {
@@ -1322,10 +1334,19 @@ struct PanelCockpitView: View {
                                     value: "\(memory.memoryPressure.label) · \(formatter.percent(memory.pressureFraction))",
                                     fraction: memory.pressureFraction,
                                     tint: Design.Palette.loadTint(for: memory.pressureFraction, base: Design.Palette.metric(.memory)))
-                        PanelDetailGrid(entries: [
+                        var entries = [
                             PanelDetailEntry("交换内存", formatter.memory(memory.swapUsedBytes)),
                             PanelDetailEntry("物理内存", formatter.memory(memory.totalBytes)),
-                        ])
+                        ]
+                        let _ = {
+                            if let gpuAlloc = engine.gpu.value?.primary?.vramAllocatedBytes, gpuAlloc > 0 {
+                                entries.append(PanelDetailEntry("GPU 显存分配", formatter.memory(gpuAlloc)))
+                            }
+                            if let gpuUsed = engine.gpu.value?.primary?.vramUsedBytes, gpuUsed > 0 {
+                                entries.append(PanelDetailEntry("GPU 活跃显存", formatter.memory(gpuUsed)))
+                            }
+                        }()
+                        PanelDetailGrid(entries: entries)
                     }
                     .frame(maxWidth: .infinity, alignment: .topLeading)
 
