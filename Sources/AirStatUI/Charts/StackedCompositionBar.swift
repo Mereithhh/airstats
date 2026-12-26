@@ -40,19 +40,27 @@ public struct StackedCompositionBar: View {
     private let barHeight: CGFloat
     private let showsLegend: Bool
     private let accessibilityTitle: String
+    private let hoveredSegment: Binding<CompositionSegment?>?
 
+    @State private var internalHoveredID: String?
     @Environment(\.metricFormatter) private var formatter
 
     public init(_ segments: [CompositionSegment],
                 format: ChartValueFormat,
                 title: String,
                 barHeight: CGFloat = 10,
-                showsLegend: Bool = true) {
+                showsLegend: Bool = true,
+                hoveredSegment: Binding<CompositionSegment?>? = nil) {
         self.segments = segments
         self.format = format
         self.accessibilityTitle = title
         self.barHeight = barHeight
         self.showsLegend = showsLegend
+        self.hoveredSegment = hoveredSegment
+    }
+
+    private var activeHoverID: String? {
+        hoveredSegment?.wrappedValue?.id ?? internalHoveredID
     }
 
     public var body: some View {
@@ -70,54 +78,74 @@ public struct StackedCompositionBar: View {
 
     private var total: Double { segments.reduce(0) { $0 + $1.value } }
 
-    /// One shape per segment rather than one drawing pass; see `PlotShape` for why
-    /// this is not a `Canvas`.
     @ViewBuilder
     private func bar(in size: CGSize) -> some View {
-        let outline = Path(roundedRect: CGRect(origin: .zero, size: size),
-                           cornerRadius: min(Design.Radius.bar, size.height / 2),
-                           style: .continuous)
-        ZStack {
-            PlotShape(outline).fill(Design.Palette.track)
+        let radius = min(Design.Radius.bar + 1.5, size.height / 2)
+        let outline = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let rects = segmentRects(in: size)
+        let hoverID = activeHoverID
+
+        ZStack(alignment: .leading) {
+            outline.fill(Design.Palette.track)
             if total > 0, size.width > 0 {
-                ZStack {
-                    ForEach(Array(fills(in: size).enumerated()), id: \.offset) { _, fill in
-                        PlotShape(fill.path).fill(fill.tint)
+                ZStack(alignment: .leading) {
+                    ForEach(rects) { item in
+                        let isHovered = hoverID == item.segment.id
+                        let isDimmed = hoverID != nil && !isHovered
+                        let fillColor = item.segment.isRemainder
+                            ? (isHovered ? Design.Palette.secondaryText.opacity(0.45) : Color.clear)
+                            : item.segment.tint
+                        RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                            .fill(fillColor)
+                            .brightness(isHovered ? 0.14 : 0)
+                            .opacity(isDimmed ? 0.30 : 1.0)
+                            .frame(width: item.width, height: size.height)
+                            .scaleEffect(y: isHovered ? 1.24 : 1.0, anchor: .center)
+                            .offset(x: item.x)
                     }
                 }
-                // Segments are drawn inside the rounded outline rather than as rounded
-                // shapes of their own, so the bar reads as one object that has been
-                // divided.
-                .clipShape(PlotShape(outline))
+                .frame(width: size.width, height: size.height, alignment: .leading)
+                .clipShape(outline)
+                .animation(Design.Motion.respectingAccessibility(Design.Motion.scrub), value: hoverID)
+            }
+        }
+        .contentShape(Rectangle())
+        .onContinuousHover { phase in
+            guard hoveredSegment != nil else { return }
+            switch phase {
+            case .active(let location):
+                let hit = rects.first { location.x >= $0.x && location.x <= $0.x + $0.width }?.segment
+                    ?? rects.last?.segment
+                if internalHoveredID != hit?.id {
+                    internalHoveredID = hit?.id
+                    hoveredSegment?.wrappedValue = hit
+                }
+            case .ended:
+                internalHoveredID = nil
+                hoveredSegment?.wrappedValue = nil
             }
         }
     }
 
-    private struct Fill {
-        let path: Path
-        let tint: Color
+    private struct SegmentRect: Identifiable {
+        let segment: CompositionSegment
+        let x: CGFloat
+        let width: CGFloat
+        var id: String { segment.id }
     }
 
-    private func fills(in size: CGSize) -> [Fill] {
-        var result: [Fill] = []
+    private func segmentRects(in size: CGSize) -> [SegmentRect] {
+        guard total > 0, size.width > 0 else { return [] }
+        let gap: CGFloat = size.height >= 8 ? 1.5 : 1.0
+        var result: [SegmentRect] = []
         var x: CGFloat = 0
-        for segment in segments {
-            let width = CGFloat(segment.value / total) * size.width
-            // A segment that exists must be visible. Below a hairline it would round
-            // away to nothing, and "0.3 GB of swap" would look identical to none.
-            let drawn = segment.value > 0 ? max(width, Design.Space.hairline) : 0
-            defer { x += width }
-            guard drawn > 0, !segment.isRemainder else { continue }
-            result.append(Fill(path: Path(CGRect(x: x, y: 0, width: drawn, height: size.height)),
-                               tint: segment.tint))
-            // A hairline gap keeps two adjacent segments of similar weight apart
-            // without needing a border colour that would fight the palette.
-            if drawn > Design.Space.xs {
-                result.append(Fill(path: Path(CGRect(x: x + drawn - Design.Space.hairline, y: 0,
-                                                     width: Design.Space.hairline,
-                                                     height: size.height)),
-                                   tint: Design.Palette.track))
-            }
+        for (idx, segment) in segments.enumerated() {
+            let rawWidth = CGFloat(segment.value / total) * size.width
+            let drawn = segment.value > 0 ? max(rawWidth, 2) : 0
+            defer { x += rawWidth }
+            guard drawn > 0 else { continue }
+            let trimmed = (idx < segments.count - 1 && drawn > gap + 2) ? drawn - gap : drawn
+            result.append(SegmentRect(segment: segment, x: x, width: trimmed))
         }
         return result
     }

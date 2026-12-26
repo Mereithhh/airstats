@@ -13,6 +13,7 @@ final class AppCoordinator {
 
     private let statusItem: StatusItemController
     private let panel: PanelController
+    private let dashboard: DashboardWindowController
     private let desktopWidget: DesktopWidgetController
     private let settingsWindow: SettingsWindowController
     private let thresholdMonitor: ThresholdMonitor
@@ -36,6 +37,7 @@ final class AppCoordinator {
         self.updater = updater
         self.statusItem = StatusItemController(engine: engine, settings: store)
         self.panel = PanelController(engine: engine, settings: store, updates: updater)
+        self.dashboard = DashboardWindowController(engine: engine, settings: store)
         self.desktopWidget = DesktopWidgetController(engine: engine, settings: store)
         self.settingsWindow = SettingsWindowController(engine: engine, settings: store,
                                                       updater: updater, authority: authority)
@@ -56,8 +58,14 @@ final class AppCoordinator {
         panel.onVisibilityChange = { [weak self] visible in
             self?.engine.setPanelVisible(visible)
         }
+        panel.onRequestDashboard = { [weak self] in self?.showDashboard() }
         panel.onRequestSettings = { [weak self] in self?.showSettings() }
         panel.onRequestQuit = { NSApp.terminate(nil) }
+
+        dashboard.onVisibilityChange = { [weak self] visible in
+            self?.engine.setDashboardVisible(visible)
+        }
+        dashboard.onRequestSettings = { [weak self] in self?.showSettings() }
 
         desktopWidget.onVisibilityChange = { [weak self] visible in
             self?.engine.setDesktopWidgetVisible(visible)
@@ -117,6 +125,7 @@ final class AppCoordinator {
         thresholdMonitor.stop()
         engine.stop()
         statusItem.remove()
+        dashboard.close()
         desktopWidget.hide()
         settingsStore.flush()
     }
@@ -147,6 +156,11 @@ final class AppCoordinator {
     /// Also the answer to a second launch: the app has no dock icon and no window of
     /// its own, so opening it from Spotlight or the Finder while it is already running
     /// used to do nothing at all, which is indistinguishable from the app being broken.
+    func showDashboard() {
+        panel.hide()
+        dashboard.show()
+    }
+
     func showSettings() {
         panel.hide()
         settingsWindow.show()
@@ -168,6 +182,8 @@ final class AppCoordinator {
 
     private func showContextMenu() {
         let menu = NSMenu()
+        menu.addItem(withTitle: "打开桌面仪表盘", action: #selector(menuShowDashboard), keyEquivalent: "d")
+            .target = self
         menu.addItem(withTitle: "设置…", action: #selector(menuShowSettings), keyEquivalent: ",")
             .target = self
         let desktopWidgetItem = menu.addItem(withTitle: "显示桌面组件",
@@ -178,6 +194,8 @@ final class AppCoordinator {
         menu.addItem(withTitle: "退出 AirStats", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         statusItem.presentMenu(menu)
     }
+
+    @objc private func menuShowDashboard() { showDashboard() }
 
     @objc private func menuShowSettings() { showSettings() }
 

@@ -90,20 +90,24 @@ struct PanelCoreClusterSection: View {
                         if load > 0 {
                             Rectangle()
                                 .fill(LinearGradient(
-                                    colors: [cellTint, cellTint.opacity(0.82)],
+                                    colors: [cellTint, cellTint.opacity(0.76)],
                                     startPoint: .top, endPoint: .bottom
                                 ))
                                 .frame(height: max(barHeight * CGFloat(load), 2.5))
+                                .animation(Design.Motion.respectingAccessibility(Design.Motion.metric), value: load)
                         }
                     }
                     .clipShape(shape)
                     .frame(width: barWidth, height: barHeight)
                     .overlay {
                         if isHovered {
-                            shape.strokeBorder(Design.Palette.primaryText.opacity(0.65), lineWidth: 1)
+                            shape.strokeBorder(cellTint.opacity(0.95), lineWidth: 1.25)
                         }
                     }
+                    .scaleEffect(isHovered ? 1.08 : 1.0)
+                    .animation(Design.Motion.respectingAccessibility(Design.Motion.scrub), value: isHovered)
                     .contentShape(Rectangle())
+                    .pointingHandCursor()
                     .onHover { hovering in
                         hoveredCore = hovering ? index : (hoveredCore == index ? nil : hoveredCore)
                     }

@@ -106,42 +106,42 @@ public enum Design {
         public static func defaultMetricNSColor(_ id: CollectorID) -> NSColor {
             switch id {
             case .cpu:
-                return dynamicColor(dark: (0.376, 0.647, 0.980), light: (0.145, 0.388, 0.922)) // #60A5FA / #2563EB
+                return dynamicColor(dark: (0.231, 0.510, 0.965), light: (0.114, 0.306, 0.847)) // #3B82F6 / #1D4ED8
             case .memory:
-                return dynamicColor(dark: (0.290, 0.824, 0.584), light: (0.086, 0.639, 0.290)) // #4AD295 / #16A34A
+                return dynamicColor(dark: (0.063, 0.725, 0.506), light: (0.020, 0.588, 0.412)) // #10B981 / #059669
             case .gpu:
-                return dynamicColor(dark: (0.655, 0.545, 0.980), light: (0.486, 0.227, 0.929)) // #A78BFA / #7C3AED
+                return dynamicColor(dark: (0.659, 0.333, 0.969), light: (0.486, 0.227, 0.929)) // #A855F7 / #7C3AED
             case .network:
-                return dynamicColor(dark: (0.353, 0.784, 0.847), light: (0.055, 0.525, 0.647)) // #5AC8D8 / #0E86A5
+                return dynamicColor(dark: (0.024, 0.714, 0.831), light: (0.031, 0.569, 0.698)) // #06B6D4 / #0891B2
             case .disk:
-                return dynamicColor(dark: (0.506, 0.549, 0.973), light: (0.310, 0.275, 0.898)) // #818CF8 / #4F46E5
+                return dynamicColor(dark: (0.388, 0.400, 0.945), light: (0.310, 0.275, 0.898)) // #6366F1 / #4F46E5
             case .power:
-                return dynamicColor(dark: (0.290, 0.824, 0.584), light: (0.086, 0.639, 0.290))
+                return dynamicColor(dark: (0.961, 0.620, 0.043), light: (0.851, 0.467, 0.024)) // #F59E0B / #D97706
             case .thermal:
-                return dynamicColor(dark: (0.945, 0.655, 0.322), light: (0.851, 0.467, 0.024)) // #F1A752 / #D97706
+                return dynamicColor(dark: (0.976, 0.451, 0.086), light: (0.918, 0.345, 0.047)) // #F97316 / #EA580C
             case .processes, .system:
                 return .secondaryLabelColor
             }
         }
 
-        /// Softer sibling tone for Efficiency cores so P-cores and E-cores read as one cohesive CPU family.
+        /// Luminous sky-cyan sibling tone for Efficiency cores so P-cores and E-cores pop clearly.
         public static let efficiencyCore = Color(nsColor: dynamicColor(
-            dark: (0.490, 0.706, 0.894),   // #7DB4E4 muted ice blue
-            light: (0.376, 0.584, 0.831)   // #6095D4
+            dark: (0.220, 0.741, 0.973),   // #38BDF8
+            light: (0.008, 0.518, 0.780)   // #0284C7
         ))
 
-        /// Restrained amber & coral alert tones.
+        /// Vivid amber & rose-coral alert tones.
         public static let warning = Color(nsColor: warningNSColor)
         public static let critical = Color(nsColor: criticalNSColor)
 
         public static let warningNSColor = dynamicColor(
-            dark: (0.961, 0.663, 0.259),   // #F5A942
+            dark: (0.961, 0.620, 0.043),   // #F59E0B
             light: (0.851, 0.467, 0.024)   // #D97706
         )
 
         public static let criticalNSColor = dynamicColor(
-            dark: (0.941, 0.392, 0.392),   // #F06464
-            light: (0.863, 0.149, 0.149)   // #DC2626
+            dark: (0.957, 0.247, 0.369),   // #F43F5E
+            light: (0.882, 0.114, 0.282)   // #E11D48
         )
 
         private static func dynamicColor(dark: (CGFloat, CGFloat, CGFloat),
@@ -154,22 +154,22 @@ public enum Design {
 
         public static let track = Color(nsColor: NSColor(name: nil) { appearance in
             appearance.isDark
-                ? NSColor(white: 1, alpha: 0.11)
-                : NSColor(white: 0, alpha: 0.09)
+                ? NSColor(white: 1, alpha: 0.13)
+                : NSColor(white: 0, alpha: 0.095)
         })
 
-        /// Subtle raised card surface inside the glass panel.
+        /// Translucent frosted card fill inside the glass panel & desktop dashboard.
         public static let cardFill = Color(nsColor: NSColor(name: nil) { appearance in
             appearance.isDark
-                ? NSColor(white: 1, alpha: 0.048)
-                : NSColor(white: 1, alpha: 0.52)
+                ? NSColor(white: 1, alpha: 0.068)
+                : NSColor(white: 1, alpha: 0.64)
         })
 
-        /// Hairline rim around each module card.
+        /// Crisp frosted rim around each Bento card.
         public static let cardBorder = Color(nsColor: NSColor(name: nil) { appearance in
             appearance.isDark
-                ? NSColor(white: 1, alpha: 0.075)
-                : NSColor(white: 0, alpha: 0.065)
+                ? NSColor(white: 1, alpha: 0.12)
+                : NSColor(white: 0, alpha: 0.085)
         })
 
         /// Subtle accent colour shift under heavy load for bars and core cells.
@@ -195,18 +195,21 @@ public enum Design {
     /// Animation is used only where it carries meaning: a value changing, a module
     /// expanding. Never decoratively, and never long enough to make the app feel slow.
     public enum Motion {
-        /// Numeric readouts crossfading to a new value.
-        public static let value = Animation.easeOut(duration: 0.18)
-        /// A module revealing or hiding its detail while the panel follows its height.
-        public static let disclosureDuration: TimeInterval = 0.18
-        public static let disclosure = Animation.easeOut(duration: disclosureDuration)
+        /// Numeric readouts smoothly rolling to a new value.
+        public static let value = Animation.spring(response: 0.28, dampingFraction: 0.86)
+        /// A module or inspector smoothly revealing or collapsing.
+        public static let disclosureDuration: TimeInterval = 0.24
+        public static let disclosure = Animation.spring(response: 0.30, dampingFraction: 0.84)
         /// A history plot arriving once the rows above it have finished unfolding.
-        public static let chartReveal = Animation.easeOut(duration: 0.12)
-        ///
+        public static let chartReveal = Animation.easeOut(duration: 0.16)
         /// Panel present/dismiss.
-        public static let present = Animation.easeOut(duration: 0.14)
-        /// Hover highlight.
-        public static let hover = Animation.easeOut(duration: 0.12)
+        public static let present = Animation.easeOut(duration: 0.16)
+        /// Fluid spring hover illumination & elevation.
+        public static let hover = Animation.spring(response: 0.24, dampingFraction: 0.80)
+        /// Tight spring for bar scrubbing, memory segment hover, and core focus.
+        public static let scrub = Animation.spring(response: 0.20, dampingFraction: 0.82)
+        /// Smooth telemetry bar/core height updates.
+        public static let metric = Animation.spring(response: 0.34, dampingFraction: 0.86)
 
         /// Honours "Reduce Motion". Call this instead of using the constants directly
         /// anywhere a position or size changes.
@@ -753,5 +756,95 @@ extension View {
                     .allowsHitTesting(false)
             }
         }
+    }
+
+    /// Rich macOS frosted-glass Bento card surface with colored top-left ambient bloom,
+    /// luminous top specular rim, and fluid spring hover illumination.
+    public func frostedBentoCard(accent: Color? = nil,
+                                 cornerRadius: CGFloat = 14,
+                                 isSelected: Bool = false,
+                                 isInteractive: Bool = true) -> some View {
+        modifier(FrostedBentoCardModifier(accent: accent,
+                                          cornerRadius: cornerRadius,
+                                          isSelected: isSelected,
+                                          isInteractive: isInteractive))
+    }
+}
+
+private struct FrostedBentoCardModifier: ViewModifier {
+    let accent: Color?
+    let cornerRadius: CGFloat
+    let isSelected: Bool
+    let isInteractive: Bool
+
+    @State private var isHovering = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let dark = colorScheme == .dark
+        let bloomOpacity: Double = {
+            if dark { return isSelected ? 0.24 : (isHovering ? 0.21 : 0.14) }
+            return isSelected ? 0.14 : (isHovering ? 0.12 : 0.08)
+        }()
+        let topRim: Color = {
+            if let accent, (isSelected || isHovering) {
+                return accent.opacity(dark ? 0.72 : 0.52)
+            }
+            return dark ? Color.white.opacity(0.18) : Color.white.opacity(0.85)
+        }()
+        let bottomRim: Color = {
+            if let accent, isSelected {
+                return accent.opacity(dark ? 0.42 : 0.30)
+            }
+            return dark ? Color.white.opacity(0.08) : Color.black.opacity(0.08)
+        }()
+
+        content
+            .background {
+                ZStack {
+                    shape.fill(.ultraThinMaterial)
+                    shape.fill(dark
+                               ? Color(white: 0.11, opacity: isHovering ? 0.36 : 0.44)
+                               : Color.white.opacity(isHovering ? 0.56 : 0.46))
+                    if let accent {
+                        shape.fill(
+                            RadialGradient(
+                                colors: [accent.opacity(bloomOpacity), Color.clear],
+                                center: .topLeading,
+                                startRadius: 4,
+                                endRadius: 210
+                            )
+                        )
+                    }
+                }
+            }
+            .overlay(
+                shape.strokeBorder(
+                    LinearGradient(
+                        colors: [topRim, bottomRim],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: isSelected ? 1.15 : Design.Space.hairline
+                )
+            )
+            .shadow(
+                color: (accent ?? Color.black).opacity(
+                    dark
+                        ? (isHovering ? 0.18 : 0.08)
+                        : (isHovering ? 0.10 : 0.04)
+                ),
+                radius: isHovering ? 14 : 6,
+                x: 0,
+                y: isHovering ? 5 : 2
+            )
+            .scaleEffect(isInteractive && isHovering ? 1.006 : 1.0)
+            .animation(Design.Motion.respectingAccessibility(Design.Motion.hover), value: isHovering)
+            .animation(Design.Motion.respectingAccessibility(Design.Motion.hover), value: isSelected)
+            .onHover { hovering in
+                guard isInteractive else { return }
+                isHovering = hovering
+            }
     }
 }

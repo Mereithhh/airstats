@@ -28,12 +28,15 @@ struct PanelCockpitView: View {
     @State private var inspectedTarget: ProcessInspectionTarget?
     @State private var cpuScrub: SparklineScrub?
     @State private var gpuScrub: SparklineScrub?
+    @State private var hoveredMemSeg: CompositionSegment?
     @State private var showPowerCostDrawer = false
     @State private var showPillPicker = false
     @State private var editingTariffInline = false
     @State private var inlineRateText = ""
     @State private var inlineCurrencyText = ""
     @State private var powerCostRange: HistoryRange?
+
+    @Environment(\.panelActions) private var actions
 
     private var activeProcessRowLimit: Int {
         showMoreProcesses ? PanelSettings.expandedProcessRowCount : PanelSettings.processRowCount
@@ -154,6 +157,7 @@ struct PanelCockpitView: View {
                 inspectedTarget = nil
                 cpuScrub = nil
                 gpuScrub = nil
+                hoveredMemSeg = nil
                 editingTariffInline = false
                 showPillPicker = false
             } else {
@@ -225,6 +229,21 @@ struct PanelCockpitView: View {
                     .foregroundStyle(Design.Palette.primaryText)
                     .lineLimit(1)
                 Spacer(minLength: Design.Space.s)
+                Button { actions.openDashboard() } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "macwindow.on.rectangle")
+                            .font(.system(size: 9.5, weight: .semibold))
+                        Text("桌面视图")
+                            .font(.system(size: 10, weight: .medium))
+                    }
+                    .foregroundStyle(Design.Palette.secondaryText)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2.5)
+                    .background(Capsule().fill(Design.Palette.track.opacity(0.55)))
+                }
+                .buttonStyle(.plain)
+                .pointingHandCursor()
+                .help("打开独立毛玻璃桌面仪表盘（⌘D）")
                 Button { toggle(.system) } label: {
                     HStack(spacing: 4) {
                         Text("已运行 \(formatter.uptime(system.uptime))")
@@ -348,21 +367,40 @@ struct PanelCockpitView: View {
                         StackedCompositionBar(CompositionSegment.memory(memory),
                                               format: .memoryBytes,
                                               title: "内存分布",
-                                              barHeight: 7,
-                                              showsLegend: false)
+                                              barHeight: 8,
+                                              showsLegend: false,
+                                              hoveredSegment: $hoveredMemSeg)
+                            .pointingHandCursor()
                     } else {
-                        Color.clear.frame(height: 7)
+                        Color.clear.frame(height: 8)
                     }
                 }
                 .frame(height: 22, alignment: .center)
 
                 if let memory {
-                    Text("共 \(formatter.memory(memory.totalBytes)) · \(memory.memoryPressure.label)")
-                        .font(.system(size: 10).monospacedDigit())
-                        .foregroundStyle(memory.memoryPressure == .normal
-                                         ? Design.Palette.tertiaryText : pressureTint)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
+                    if let seg = hoveredMemSeg {
+                        let pct = formatter.percent(seg.value / max(Double(memory.totalBytes), 1))
+                        let suffix: String = {
+                            if seg.id == "app",
+                               let procs = engine.processes.value?.processes,
+                               let top = ProcessInspector.group(procs).max(by: { $0.totalMemoryBytes < $1.totalMemoryBytes }) {
+                                return " · 最高 \(top.name)"
+                            }
+                            return " (\(pct))"
+                        }()
+                        Text("\(seg.label) \(formatter.memory(UInt64(seg.value)))\(suffix)")
+                            .font(.system(size: 10, weight: .medium).monospacedDigit())
+                            .foregroundStyle(seg.isRemainder ? Design.Palette.secondaryText : seg.tint)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    } else {
+                        Text("共 \(formatter.memory(memory.totalBytes)) · \(memory.memoryPressure.label)")
+                            .font(.system(size: 10).monospacedDigit())
+                            .foregroundStyle(memory.memoryPressure == .normal
+                                             ? Design.Palette.tertiaryText : pressureTint)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                    }
                 } else {
                     Text(MetricFormatter.unavailable)
                         .font(.system(size: 10))
@@ -879,9 +917,11 @@ struct PanelCockpitView: View {
             }
             .overlay(
                 RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .strokeBorder(isSelected || isExactHover ? accent.opacity(0.35) : Color.clear,
+                    .strokeBorder(isSelected || isExactHover ? accent.opacity(0.45) : Color.clear,
                                   lineWidth: Design.Space.hairline)
             )
+            .animation(Design.Motion.respectingAccessibility(Design.Motion.hover), value: isExactHover)
+            .animation(Design.Motion.respectingAccessibility(Design.Motion.hover), value: isFamilyHover)
             .contentShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -986,9 +1026,10 @@ struct PanelCockpitView: View {
             }
             .overlay(
                 RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .strokeBorder(isSelected || isHovered ? accent.opacity(0.35) : Color.clear,
+                    .strokeBorder(isSelected || isHovered ? accent.opacity(0.45) : Color.clear,
                                   lineWidth: Design.Space.hairline)
             )
+            .animation(Design.Motion.respectingAccessibility(Design.Motion.hover), value: isHovered)
             .contentShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -1744,45 +1785,18 @@ private struct CockpitCardButton<Content: View>: View {
     @ViewBuilder var content: Content
 
     @State private var isHovering = false
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Design.Radius.card, style: .continuous)
-        let glowOpacity: Double = colorScheme == .dark ? (isSelected ? 0.12 : 0.075) : (isSelected ? 0.08 : 0.045)
-        let sheenColor = colorScheme == .dark ? Color.white.opacity(0.07) : Color.white.opacity(0.65)
 
         return Button(action: action) {
             content
                 .padding(.horizontal, 11)
                 .padding(.vertical, 9)
-                .background {
-                    ZStack {
-                        shape.fill(isHovering ? Design.Palette.track.opacity(0.42) : Design.Palette.cardFill)
-                        if let ambientGlow {
-                            shape.fill(
-                                RadialGradient(
-                                    colors: [ambientGlow.opacity(glowOpacity), Color.clear],
-                                    center: .topLeading,
-                                    startRadius: 2,
-                                    endRadius: 120
-                                )
-                            )
-                        }
-                    }
-                }
-                .overlay(
-                    shape.strokeBorder(
-                        LinearGradient(
-                            colors: [
-                                isSelected ? accent.opacity(0.62) : (isHovering ? accent.opacity(0.32) : sheenColor),
-                                isSelected ? accent.opacity(0.45) : Design.Palette.cardBorder,
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        ),
-                        lineWidth: isSelected ? 1 : Design.Space.hairline
-                    )
-                )
+                .frostedBentoCard(accent: ambientGlow ?? (isSelected ? accent : nil),
+                                  cornerRadius: Design.Radius.card,
+                                  isSelected: isSelected,
+                                  isInteractive: true)
                 .overlay(alignment: .topTrailing) {
                     if let shortcutHint, isHovering {
                         Text(shortcutHint)

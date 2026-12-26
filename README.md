@@ -38,10 +38,16 @@
   - 点击任意进程原地展开体检卡：6 维实时指标 + 按需读取 `KERN_PROCARGS2` 完整启动命令 + 唤起 / 访达定位 / 复制命令 / 安全退出（二次确认，按住 `⌥` 强制 `SIGKILL`，Apple 系统进程锁定保护）。
 - **台式机整机功耗 & 可配置电费估算**：通过 AppleSMC 电源轨（`PSTR` / `PD0R` / `PDTR`）在 Mac Studio / Mac mini 等无电池台式机上也能读取真实整机瓦数，按地区电价（默认新加坡 SP Group `S$0.3116/kWh`，支持一键切换中国大陆/香港/美国/日本或自定义货币与单价）估算日/月电费。
 - **可自定义底栏胶囊**：温度、网速、功耗电费、风扇转速、VPN/IP、磁盘读写、系统负载、外设电量、电池电量全部可点击展开详情，点底栏右侧设置图标即可按需开关。
-- **全中文界面 + 零延迟冷启动**：启动预热全采集器与面板视图树，点击即出无空白等待；支持快捷键 `1–4` 速切抽屉、`Esc` 逐层收起。
+- **独立毛玻璃桌面仪表盘（`⌘D` / 顶栏「桌面视图」/ 右键菜单栏）**：原生可缩放 `NSWindow` 毛玻璃 Bento 驾驶舱（2×2 高质感卡片同时展开 CPU 每核矩阵、内存分段条、GPU Metal 显存分配/活跃双轨、整机功耗电费与磁盘传感器 + 底部可搜索三列进程中心），支持窗口置顶，关闭即销毁视图树、后台 0 额外开销。
+- **交互式内存分段条**：鼠标悬停内存五段彩条（应用 / 联动 / 压缩 / 缓存 / 空闲）平滑放大高亮当前段、弱化其余段，实时显示具体 GB、占比及最高占用应用。
+- **本地大模型 Metal 显存分配监控**：同时读取 Apple Silicon `Alloc system memory`（显存分配）与 `In use system memory`（活跃显存），即使 MLX / oMLX 等本地模型空载也能准确显示常驻模型权重占用。
+- **全中文界面 + 丝滑弹簧动效 + 零延迟冷启动**：启动预热全采集器与面板视图树，点击即出无空白等待；全部可点击元素配备手型光标与自然弹簧过渡；支持快捷键 `1–4` 速切抽屉、`⌘D` 打开桌面视图、`Esc` 逐层收起。
 
 <p align="center">
-  <img src="docs/screenshots/cockpit-cpu-drawer.png" alt="CPU 每核利用率与 24 小时趋势图" width="660">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dashboard-dark.png">
+    <img src="docs/screenshots/dashboard-light.png" alt="AirStats 独立毛玻璃 Bento 桌面仪表盘" width="760">
+  </picture>
 </p>
 
 ## 安装使用
@@ -84,8 +90,8 @@ Scripts/package-dmg.sh
 # 实测本机硬件采集（CPU/内存/GPU/SMC 整机功耗/免 root 进程 GPU%）
 .build/arm64-apple-macosx/release/AirStats --probe
 
-# 使用合成数据离屏渲染暗/亮色 2x 截图
-.build/arm64-apple-macosx/release/AirStats --render panel --dark --light --scale 2 --out /tmp/airstats-preview
+# 使用合成数据离屏渲染暗/亮色 2x 截图（面板 + 桌面仪表盘）
+.build/arm64-apple-macosx/release/AirStats --render panel dashboard --dark --light --scale 2 --out /tmp/airstats-preview
 ```
 
 ## 致谢与许可

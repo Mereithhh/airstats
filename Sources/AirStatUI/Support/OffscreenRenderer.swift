@@ -13,12 +13,13 @@ import AirStatKit
 public enum OffscreenRenderer {
 
     public enum Surface: String, CaseIterable, Sendable {
-        case menuBar, panel, desktopWidget, settings
+        case menuBar, panel, dashboard, desktopWidget, settings
 
         public var label: String {
             switch self {
             case .menuBar: return "menu-bar"
             case .panel: return "panel"
+            case .dashboard: return "dashboard"
             case .desktopWidget: return "desktop-widget"
             case .settings: return "settings"
             }
@@ -106,6 +107,9 @@ public enum OffscreenRenderer {
         case .panel:
             return renderHosted(PanelPreviewHost(request: request), appearance: appearance,
                                 width: PanelSettings.width, scale: request.scale)
+        case .dashboard:
+            return renderHosted(DashboardPreviewHost(request: request), appearance: appearance,
+                                width: 1060, scale: request.scale)
         case .desktopWidget:
             return renderHosted(DesktopWidgetPreviewHost(request: request), appearance: appearance,
                                 width: request.settings.desktopWidget.width, scale: request.scale)
@@ -278,6 +282,17 @@ private struct PanelPreviewHost: View {
             .floatingSurface(in: RoundedRectangle(cornerRadius: Design.Radius.panel,
                                                   style: .continuous))
             .clipShape(RoundedRectangle(cornerRadius: Design.Radius.panel, style: .continuous))
+            .environment(\.rendersOffscreen, true)
+    }
+}
+
+private struct DashboardPreviewHost: View {
+    let request: OffscreenRenderer.Request
+
+    var body: some View {
+        DashboardView(engine: PreviewEngine.make(request), settings: PreviewEngine.store(request))
+            .frame(width: 1060, height: 820)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .environment(\.rendersOffscreen, true)
     }
 }

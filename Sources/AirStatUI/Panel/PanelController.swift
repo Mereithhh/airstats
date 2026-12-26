@@ -12,6 +12,7 @@ import AirStatKit
 public final class PanelController: NSObject, NSWindowDelegate {
 
     public var onVisibilityChange: ((Bool) -> Void)?
+    public var onRequestDashboard: (() -> Void)?
     public var onRequestSettings: (() -> Void)?
     public var onRequestQuit: (() -> Void)?
 
@@ -180,6 +181,7 @@ public final class PanelController: NSObject, NSWindowDelegate {
         let root = PanelRootView(engine: engine, settings: settings, updates: updates,
                                  layout: layout)
             .environment(\.panelActions, PanelActions(
+                openDashboard: { [weak self] in self?.onRequestDashboard?() },
                 openSettings: { [weak self] in self?.onRequestSettings?() },
                 quit: { [weak self] in self?.onRequestQuit?() },
                 dismiss: { [weak self] in self?.hide() }
@@ -484,6 +486,11 @@ public final class PanelController: NSObject, NSWindowDelegate {
                 return nil
             }
             let modifiers = event.modifierFlags.intersection([.command, .control, .option])
+            if modifiers == [.command],
+               event.charactersIgnoringModifiers?.lowercased() == "d" {
+                Task { @MainActor in self?.onRequestDashboard?() }
+                return nil
+            }
             if modifiers.isEmpty,
                let chars = event.charactersIgnoringModifiers?.lowercased(),
                let self,
@@ -583,13 +590,16 @@ final class PanelWindow: NSPanel {
 /// Not `Sendable`: every action targets the main actor by construction, and the
 /// environment only ever carries it between main-actor views.
 public struct PanelActions {
+    public var openDashboard: @MainActor () -> Void
     public var openSettings: @MainActor () -> Void
     public var quit: @MainActor () -> Void
     public var dismiss: @MainActor () -> Void
 
-    public init(openSettings: @escaping @MainActor () -> Void = {},
+    public init(openDashboard: @escaping @MainActor () -> Void = {},
+                openSettings: @escaping @MainActor () -> Void = {},
                 quit: @escaping @MainActor () -> Void = {},
                 dismiss: @escaping @MainActor () -> Void = {}) {
+        self.openDashboard = openDashboard
         self.openSettings = openSettings
         self.quit = quit
         self.dismiss = dismiss

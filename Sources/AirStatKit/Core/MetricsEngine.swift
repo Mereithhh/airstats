@@ -45,6 +45,7 @@ public final class MetricsEngine {
     private var dayHistorySavedMinute: Int?
     private var core: SamplingCore?
     private var isPanelVisible = false
+    private var isDashboardVisible = false
     private var isDesktopWidgetVisible = false
     private var isMenuBarOccluded = false
     private struct SuspensionReasons: OptionSet {
@@ -123,6 +124,12 @@ public final class MetricsEngine {
         updateActivity()
     }
 
+    public func setDashboardVisible(_ visible: Bool) {
+        guard visible != isDashboardVisible else { return }
+        isDashboardVisible = visible
+        updateActivity()
+    }
+
     public func setDesktopWidgetVisible(_ visible: Bool) {
         guard visible != isDesktopWidgetVisible else { return }
         isDesktopWidgetVisible = visible
@@ -176,7 +183,7 @@ public final class MetricsEngine {
         let newActivity: SamplingActivity
         if !suspensionReasons.isEmpty {
             newActivity = .suspended
-        } else if isPanelVisible {
+        } else if isPanelVisible || isDashboardVisible {
             newActivity = .panel
         } else if isDesktopWidgetVisible {
             newActivity = .desktopWidget
@@ -223,7 +230,7 @@ public final class MetricsEngine {
     }
 
     private var currentRequiredSources: Set<CollectorID> {
-        settingsStore.settings.requiredSources(panelVisible: isPanelVisible,
+        settingsStore.settings.requiredSources(panelVisible: isPanelVisible || isDashboardVisible,
                                                desktopWidgetVisible: isDesktopWidgetVisible)
     }
 
