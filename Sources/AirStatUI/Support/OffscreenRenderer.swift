@@ -290,10 +290,48 @@ private struct DashboardPreviewHost: View {
     let request: OffscreenRenderer.Request
 
     var body: some View {
-        DashboardView(engine: PreviewEngine.make(request), settings: PreviewEngine.store(request))
-            .frame(width: 1120, height: 890)
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .environment(\.rendersOffscreen, true)
+        ZStack {
+            // Simulate atmospheric desktop wallpaper behind the real NSVisualEffectView glass
+            // so offscreen dark/light renders faithfully show how frosted gradients refract.
+            if request.isDark {
+                LinearGradient(
+                    colors: [
+                        Color(red: 0.055, green: 0.075, blue: 0.145),
+                        Color(red: 0.078, green: 0.098, blue: 0.172),
+                        Color(red: 0.048, green: 0.064, blue: 0.120),
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                RadialGradient(colors: [Color(red: 0.28, green: 0.52, blue: 0.91).opacity(0.32), .clear],
+                               center: UnitPoint(x: 0.15, y: 0.14), startRadius: 10, endRadius: 460)
+                RadialGradient(colors: [Color(red: 0.55, green: 0.36, blue: 0.88).opacity(0.28), .clear],
+                               center: UnitPoint(x: 0.86, y: 0.20), startRadius: 10, endRadius: 440)
+                RadialGradient(colors: [Color(red: 0.18, green: 0.68, blue: 0.60).opacity(0.22), .clear],
+                               center: UnitPoint(x: 0.54, y: 0.88), startRadius: 10, endRadius: 440)
+            } else {
+                LinearGradient(
+                    colors: [
+                        Color(red: 0.89, green: 0.93, blue: 0.98),
+                        Color(red: 0.92, green: 0.94, blue: 0.98),
+                        Color(red: 0.88, green: 0.92, blue: 0.97),
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                RadialGradient(colors: [Color(red: 0.48, green: 0.72, blue: 1.0).opacity(0.34), .clear],
+                               center: UnitPoint(x: 0.15, y: 0.15), startRadius: 10, endRadius: 460)
+                RadialGradient(colors: [Color(red: 0.74, green: 0.60, blue: 1.0).opacity(0.28), .clear],
+                               center: UnitPoint(x: 0.86, y: 0.18), startRadius: 10, endRadius: 440)
+                RadialGradient(colors: [Color(red: 0.44, green: 0.86, blue: 0.76).opacity(0.26), .clear],
+                               center: UnitPoint(x: 0.56, y: 0.88), startRadius: 10, endRadius: 440)
+            }
+
+            DashboardView(engine: PreviewEngine.make(request), settings: PreviewEngine.store(request))
+        }
+        .frame(width: 1120, height: 904)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .environment(\.rendersOffscreen, true)
     }
 }
 

@@ -3,12 +3,59 @@ import SwiftUI
 import Observation
 import AirStatKit
 
+/// Appearance mode for the standalone Desktop Dashboard window.
+public enum DashboardAppearanceMode: String, CaseIterable, Sendable {
+    case system
+    case dark
+    case light
+
+    var label: String {
+        switch self {
+        case .system: return "跟随系统"
+        case .dark: return "深色"
+        case .light: return "浅色"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .system: return "circle.lefthalf.filled"
+        case .dark: return "moon.fill"
+        case .light: return "sun.max.fill"
+        }
+    }
+
+    var next: Self {
+        switch self {
+        case .system: return .dark
+        case .dark: return .light
+        case .light: return .system
+        }
+    }
+
+    var nsAppearance: NSAppearance? {
+        switch self {
+        case .system: return nil
+        case .dark: return NSAppearance(named: .darkAqua)
+        case .light: return NSAppearance(named: .aqua)
+        }
+    }
+}
+
 /// Ephemeral window-level state shared between `DashboardWindowController` and `DashboardView`.
 @MainActor
 @Observable
 final class DashboardWindowState {
     var isPinned = false
+    var appearanceMode: DashboardAppearanceMode = {
+        if let raw = UserDefaults.standard.string(forKey: "AirStatsDashboardAppearance"),
+           let mode = DashboardAppearanceMode(rawValue: raw) {
+            return mode
+        }
+        return .system
+    }()
     @ObservationIgnored var togglePin: (() -> Void)?
+    @ObservationIgnored var cycleAppearance: (() -> Void)?
 }
 
 /// Hosts the standalone, resizable Frosted-Glass Bento Desktop Dashboard window.
@@ -68,6 +115,14 @@ public final class DashboardWindowController: NSObject, NSWindowDelegate {
             window.level = self.state.isPinned ? .floating : .normal
         }
 
+        state.cycleAppearance = { [weak self] in
+            guard let self, let window = self.window else { return }
+            let next = self.state.appearanceMode.next
+            self.state.appearanceMode = next
+            UserDefaults.standard.set(next.rawValue, forKey: "AirStatsDashboardAppearance")
+            window.appearance = next.nsAppearance
+        }
+
         let root = DashboardView(engine: engine, settings: settings, windowState: state)
             .environment(\.panelActions, PanelActions(
                 openSettings: { [weak self] in self?.onRequestSettings?() },
@@ -80,7 +135,7 @@ public final class DashboardWindowController: NSObject, NSWindowDelegate {
         hosting.translatesAutoresizingMaskIntoConstraints = true
         hosting.autoresizingMask = [.width, .height]
 
-        let rect = NSRect(x: 0, y: 0, width: 1120, height: 890)
+        let rect = NSRect(x: 0, y: 0, width: 1120, height: 904)
         let window = NSWindow(
             contentRect: rect,
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
@@ -96,9 +151,12 @@ public final class DashboardWindowController: NSObject, NSWindowDelegate {
         window.backgroundColor = .clear
         window.isReleasedWhenClosed = false
         window.level = state.isPinned ? .floating : .normal
+        window.appearance = state.appearanceMode.nsAppearance
         window.collectionBehavior = [.fullScreenAuxiliary]
         window.delegate = self
 
+        // Single hardware-accelerated frosted-glass backdrop for the entire window
+        // (individual Bento cards use lightweight gradient mist — zero nested blur passes).
         let backdrop = NSVisualEffectView(frame: rect)
         backdrop.material = .hudWindow
         backdrop.blendingMode = .behindWindow
@@ -118,7 +176,6 @@ public final class DashboardWindowController: NSObject, NSWindowDelegate {
     }
 
     public func windowWillClose(_ notification: Notification) {
-        // Reclaim the entire SwiftUI graph so closed windows hold zero heap or CPU.
         window?.delegate = nil
         window?.contentView = nil
         window = nil

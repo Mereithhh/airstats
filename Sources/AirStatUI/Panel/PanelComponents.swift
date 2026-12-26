@@ -5,8 +5,8 @@ import AirStatKit
 
 // MARK: - Full-width per-core cluster matrix (iStat Menus / Stats style)
 
-/// Full-width per-core cluster section with load-coloured bars, multi-row wrapping for
-/// high-core-count Apple Silicon chips (Ultra 20–32+ cores), and hover readout per core.
+/// Full-width per-core cluster matrix rendered in a single GPU-accelerated `Canvas`
+/// (zero per-core SwiftUI view/NSView/spring-animation overhead even on 30-core Ultra).
 struct PanelCoreClusterSection: View {
     let title: String
     let badge: String
@@ -17,41 +17,129 @@ struct PanelCoreClusterSection: View {
 
     @State private var hoveredCore: Int?
     @Environment(\.metricFormatter) private var formatter
+    @Environment(\.colorScheme) private var colorScheme
 
-    /// Split into balanced rows once a cluster exceeds 16 cores (e.g. M5 Ultra 24 P-cores -> 2 x 12)
-    /// so every single core column remains legible and crisp.
-    private var rows: [Range<Int>] {
-        let count = loads.count
-        guard count > 16 else { return count > 0 ? [0..<count] : [] }
-        let half = (count + 1) / 2
-        return [0..<half, half..<count]
+    /// Split into balanced 2-row grids once a cluster exceeds 12 cores (e.g. M5 Ultra
+    /// 20 E-cores -> 2 x 10 aligned cleanly under 10 P-cores).
+    private var rowCount: Int {
+        loads.count > 12 ? 2 : (loads.isEmpty ? 0 : 1)
+    }
+
+    private var colsPerRow: Int {
+        guard rowCount > 0 else { return 0 }
+        return (loads.count + rowCount - 1) / rowCount
+    }
+
+    private var cellHeight: CGFloat { rowCount > 1 ? 22 : 29 }
+    private let rowGap: CGFloat = 3.5
+    private var totalHeight: CGFloat {
+        guard rowCount > 0 else { return 0 }
+        return CGFloat(rowCount) * cellHeight + CGFloat(rowCount - 1) * rowGap
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Design.Space.xs) {
             HStack(spacing: Design.Space.xs) {
                 Text(title)
-                    .font(Design.Text.caption.weight(.medium))
-                    .foregroundStyle(Design.Palette.secondaryText)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(Design.Palette.tertiaryText)
                 Text(badge)
                     .font(Design.Text.micro)
                     .foregroundStyle(Design.Palette.tertiaryText)
-                    .padding(.horizontal, 4)
+                    .padding(.horizontal, 4.5)
                     .padding(.vertical, 1)
-                    .background(Design.Palette.track.opacity(0.6), in: Capsule())
+                    .background(Design.Palette.wellFill, in: Capsule())
                 Spacer(minLength: Design.Space.s)
-                // Locked font size and fixed row height prevent ANY vertical bounce on hover.
                 Text(trailingReadoutText)
-                    .font(Design.Text.value)
+                    .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
                     .foregroundStyle(trailingReadoutColor)
                     .lineLimit(1)
             }
-            .frame(height: 16)
+            .frame(height: 15)
 
-            VStack(spacing: 4) {
-                ForEach(Array(rows.enumerated()), id: \.offset) { _, range in
-                    coreRow(range: range)
+            if rowCount > 0 {
+                let dark = colorScheme == .dark
+                let gap: CGFloat = colsPerRow > 10 ? 3.0 : 3.5
+
+                GeometryReader { proxy in
+                    let size = proxy.size
+                    let cols = max(colsPerRow, 1)
+                    let cellW = max((size.width - gap * CGFloat(cols - 1)) / CGFloat(cols), 4)
+
+                    Canvas(rendersAsynchronously: false) { context, canvasSize in
+                        let corner = min(cellW / 3.0, 5.0)
+                        let wellColor = dark
+                            ? Color.black.opacity(0.21)
+                            : Color(red: 0.059, green: 0.110, blue: 0.220).opacity(0.045)
+                        let showLabel = cellW >= 24
+
+                        for index in loads.indices {
+                            let r = index / cols
+                            let c = index % cols
+                            let x = CGFloat(c) * (cellW + gap)
+                            let y = CGFloat(r) * (cellHeight + rowGap)
+                            let cellRect = CGRect(x: x, y: y, width: cellW, height: cellHeight)
+                            let shape = Path(roundedRect: cellRect, cornerRadius: corner, style: .continuous)
+
+                            let load = min(max(loads[index].busy, 0), 1)
+                            let cellTint = Design.Palette.loadTint(for: load, base: tint)
+                            let isHover = hoveredCore == index
+
+                            context.fill(shape, with: .color(isHover ? cellTint.opacity(0.12) : wellColor))
+
+                            if load > 0.005 {
+                                let fillH = max(cellHeight * CGFloat(load), 3.0)
+                                let fillRect = CGRect(x: x, y: cellRect.maxY - fillH, width: cellW, height: fillH)
+                                context.drawLayer { layerCtx in
+                                    layerCtx.clip(to: shape)
+                                    let topAlpha: Double = isHover ? (dark ? 0.62 : 0.52) : (dark ? 0.42 : 0.34)
+                                    let botAlpha: Double = isHover ? (dark ? 0.24 : 0.20) : (dark ? 0.14 : 0.12)
+                                    layerCtx.fill(
+                                        Path(fillRect),
+                                        with: .linearGradient(
+                                            Gradient(colors: [cellTint.opacity(topAlpha), cellTint.opacity(botAlpha)]),
+                                            startPoint: CGPoint(x: fillRect.midX, y: fillRect.minY),
+                                            endPoint: CGPoint(x: fillRect.midX, y: fillRect.maxY)
+                                        )
+                                    )
+                                    // Crisp luminous top meniscus edge
+                                    let capRect = CGRect(x: x, y: fillRect.minY, width: cellW, height: 1.5)
+                                    layerCtx.fill(Path(capRect), with: .color(cellTint.opacity(isHover ? 0.95 : 0.72)))
+                                }
+                            }
+
+                            if isHover {
+                                context.stroke(shape, with: .color(cellTint.opacity(0.75)), lineWidth: 1.0)
+                            }
+
+                            if showLabel {
+                                let label = Text("\(prefix)\(index + 1)")
+                                    .font(.system(size: 8, weight: isHover ? .semibold : .regular).monospacedDigit())
+                                    .foregroundStyle(isHover ? Design.Palette.primaryText : Design.Palette.tertiaryText)
+                                context.draw(label, at: CGPoint(x: x + 4, y: y + 2), anchor: .topLeading)
+                            }
+                        }
+                    }
+                    .contentShape(Rectangle())
+                    .onContinuousHover(coordinateSpace: .local) { phase in
+                        switch phase {
+                        case .active(let pt):
+                            let stepX = cellW + gap
+                            let stepY = cellHeight + rowGap
+                            let col = Int(pt.x / stepX)
+                            let row = Int(pt.y / stepY)
+                            let idx = row * cols + col
+                            if col >= 0, col < cols, row >= 0, row < rowCount, loads.indices.contains(idx) {
+                                if hoveredCore != idx { hoveredCore = idx }
+                            } else if hoveredCore != nil {
+                                hoveredCore = nil
+                            }
+                        case .ended:
+                            hoveredCore = nil
+                        }
+                    }
                 }
+                .frame(height: totalHeight)
             }
         }
     }
@@ -71,82 +159,6 @@ struct PanelCoreClusterSection: View {
             return Design.Palette.loadTint(for: loads[index].busy, base: tint)
         }
         return Design.Palette.primaryText
-    }
-
-    private func coreRow(range: Range<Int>) -> some View {
-        let count = range.count
-        let barHeight: CGFloat = rows.count > 1 ? 24 : 32
-        return GeometryReader { proxy in
-            let gap: CGFloat = count > 12 ? 3.0 : 4.5
-            let totalGap = gap * CGFloat(max(count - 1, 0))
-            let barWidth = max((proxy.size.width - totalGap) / CGFloat(max(count, 1)), 4)
-            let radius = min(barWidth / 2.6, 5)
-            let showMicroLabel = barWidth >= 26
-
-            HStack(spacing: gap) {
-                ForEach(Array(range), id: \.self) { index in
-                    let load = min(max(loads[index].busy, 0), 1)
-                    let cellTint = Design.Palette.loadTint(for: load, base: tint)
-                    let isHovered = hoveredCore == index
-                    let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    let fillHeight = load > 0 ? max(barHeight * CGFloat(load), 3) : 0
-
-                    ZStack(alignment: .bottom) {
-                        // Micro-beveled glass cell well
-                        shape.fill(Design.Palette.track.opacity(isHovered ? 0.95 : 0.72))
-
-                        // Subtle 50% calibration hairline inside each cell
-                        Rectangle()
-                            .fill(Design.Palette.primaryText.opacity(0.06))
-                            .frame(height: 0.75)
-                            .offset(y: -(barHeight * 0.5))
-
-                        if fillHeight > 0 {
-                            VStack(spacing: 0) {
-                                // Luminous specular top edge cap
-                                Rectangle()
-                                    .fill(Color.white.opacity(isHovered ? 0.85 : 0.55))
-                                    .frame(height: 1.5)
-                                Rectangle()
-                                    .fill(LinearGradient(
-                                        colors: [cellTint, cellTint.opacity(0.62)],
-                                        startPoint: .top,
-                                        endPoint: .bottom
-                                    ))
-                            }
-                            .frame(height: fillHeight)
-                            .animation(Design.Motion.respectingAccessibility(Design.Motion.metric), value: load)
-                        }
-
-                        if showMicroLabel {
-                            Text("\(prefix)\(index + 1)")
-                                .font(.system(size: 8.5, weight: isHovered ? .bold : .medium).monospacedDigit())
-                                .foregroundStyle(isHovered ? Design.Palette.primaryText : Design.Palette.tertiaryText)
-                                .padding(.top, 2.5)
-                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                        }
-                    }
-                    .clipShape(shape)
-                    .frame(width: barWidth, height: barHeight)
-                    .overlay {
-                        shape.strokeBorder(
-                            isHovered ? cellTint.opacity(0.98) : Design.Palette.cardBorder.opacity(0.75),
-                            lineWidth: isHovered ? 1.4 : Design.Space.hairline
-                        )
-                    }
-                    .shadow(color: isHovered ? cellTint.opacity(0.45) : .clear, radius: isHovered ? 6 : 0, y: 1)
-                    .scaleEffect(isHovered ? 1.08 : 1.0)
-                    .zIndex(isHovered ? 2 : 0)
-                    .animation(Design.Motion.respectingAccessibility(Design.Motion.scrub), value: isHovered)
-                    .contentShape(Rectangle())
-                    .pointingHandCursor()
-                    .onHover { hovering in
-                        hoveredCore = hovering ? index : (hoveredCore == index ? nil : hoveredCore)
-                    }
-                }
-            }
-        }
-        .frame(height: barHeight)
     }
 }
 

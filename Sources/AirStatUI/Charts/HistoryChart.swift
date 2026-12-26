@@ -252,6 +252,8 @@ public struct HistoryChart: View {
             marks(window, in: proxy.size)
         }
         .frame(height: height)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Design.Palette.wellFill))
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .overlay(alignment: .topLeading) { boundLabel(window) }
         .overlay(alignment: .bottomLeading) { floorLabel(window) }
         .overlay {
@@ -317,7 +319,7 @@ public struct HistoryChart: View {
                     }
                 }
                 .contentShape(Rectangle())
-                .pointingHandCursor()
+                .crosshairCursor()
                 .onContinuousHover(coordinateSpace: .local) { phase in
                     switch phase {
                     case .active(let point):
@@ -359,14 +361,13 @@ public struct HistoryChart: View {
             if let col = scrub.column {
                 let y = plot.y(col.mean)
                 Circle()
-                    .fill(lineTint.opacity(0.32))
-                    .frame(width: 13, height: 13)
+                    .fill(lineTint.opacity(0.28))
+                    .frame(width: 11, height: 11)
                     .position(x: x, y: y)
                 Circle()
                     .fill(Color.white)
-                    .frame(width: 5.5, height: 5.5)
-                    .overlay(Circle().strokeBorder(lineTint, lineWidth: 1.6))
-                    .shadow(color: lineTint.opacity(0.85), radius: 4)
+                    .frame(width: 5, height: 5)
+                    .overlay(Circle().strokeBorder(lineTint, lineWidth: 1.5))
                     .position(x: x, y: y)
             }
 
@@ -376,10 +377,13 @@ public struct HistoryChart: View {
                 .lineLimit(1)
                 .padding(.horizontal, 7)
                 .padding(.vertical, 2.5)
-                .background(.ultraThinMaterial, in: Capsule())
-                .overlay(Capsule().strokeBorder(lineTint.opacity(0.55), lineWidth: 0.8))
-                .shadow(color: Color.black.opacity(0.22), radius: 5, y: 2)
-                .position(x: pillX, y: max(plot.rect.minY + 9, 10))
+                .background(
+                    Capsule(style: .continuous)
+                        .fill(Design.Palette.wellFill)
+                        .background(Capsule(style: .continuous).fill(.regularMaterial))
+                )
+                .overlay(Capsule().strokeBorder(lineTint.opacity(0.45), lineWidth: 0.7))
+                .position(x: pillX, y: max(plot.rect.minY + 10, 11))
         }
         .allowsHitTesting(false)
     }
@@ -652,7 +656,7 @@ struct BandLayer: View {
         case .bars:
             PlotShape(plot.barPath(newest: marked))
                 .fill(LinearGradient(
-                    colors: [lineTint, lineTint.opacity(0.55)],
+                    colors: [lineTint.opacity(0.55), lineTint.opacity(0.22)],
                     startPoint: .top, endPoint: .bottom
                 ))
         case .filledLine, .line:
@@ -660,8 +664,8 @@ struct BandLayer: View {
                 PlotShape(plot.filledBandPath())
                     .fill(LinearGradient(
                         stops: [
-                            .init(color: lineTint.opacity(0.42), location: 0.0),
-                            .init(color: lineTint.opacity(0.16), location: 0.55),
+                            .init(color: lineTint.opacity(0.32), location: 0.0),
+                            .init(color: lineTint.opacity(0.10), location: 0.60),
                             .init(color: lineTint.opacity(0.01), location: 1.0),
                         ],
                         startPoint: .top,
@@ -670,25 +674,20 @@ struct BandLayer: View {
             } else {
                 PlotShape(plot.bandPath()).fill(bandTint)
             }
-            // Soft outer neon bloom behind the primary telemetry curve
-            PlotShape(plot.linePath())
-                .stroke(lineTint.opacity(0.32), style: StrokeStyle(lineWidth: 4.5,
-                                                                   lineCap: .round, lineJoin: .round))
-                .blur(radius: 2.2)
-            // Crisp primary stroke + point markers
+            // Crisp single-pass telemetry curve (zero offscreen Gaussian blur!)
             PlotShape(plot.strokeMarksPath(lineWidth: Design.Chart.lineWidth, newest: marked))
-                .stroke(lineTint, style: StrokeStyle(lineWidth: Design.Chart.lineWidth,
-                                                     lineCap: .round, lineJoin: .round))
-            // Luminous live endpoint beacon when not actively scrubbing
+                .stroke(lineTint.opacity(0.92), style: StrokeStyle(lineWidth: Design.Chart.lineWidth,
+                                                                   lineCap: .round, lineJoin: .round))
+            // Clean live endpoint marker when not scrubbing
             if scrubbed == nil, let newest = plot.newestSampled, let col = plot.columns[newest] {
                 let pt = CGPoint(x: plot.x(newest), y: plot.y(col.mean))
                 Circle()
-                    .fill(lineTint.opacity(0.32))
-                    .frame(width: 9, height: 9)
+                    .fill(lineTint.opacity(0.26))
+                    .frame(width: 8, height: 8)
                     .position(pt)
                 Circle()
                     .fill(Color.white.opacity(0.95))
-                    .frame(width: 4, height: 4)
+                    .frame(width: 3.8, height: 3.8)
                     .overlay(Circle().strokeBorder(lineTint, lineWidth: 1.2))
                     .position(pt)
             }

@@ -290,9 +290,8 @@ struct PanelCockpitView: View {
 
                 Text(cpu.map { formatter.percent($0.total.busy) } ?? MetricFormatter.unavailable)
                     .font(.system(size: 23.5, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(busy >= 0.88 ? Design.Palette.critical : Design.Palette.primaryText)
+                    .foregroundStyle(busy >= 0.90 ? Design.Palette.critical : Design.Palette.primaryText)
                     .lineLimit(1)
-                    .contentTransition(.numericText())
 
                 HeroSparkline(
                     samples: engine.history[.cpuTotal],
@@ -360,19 +359,17 @@ struct PanelCockpitView: View {
                                      ? Design.Palette.critical : Design.Palette.primaryText)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
-                    .contentTransition(.numericText())
 
                 VStack(alignment: .leading, spacing: 0) {
                     if let memory {
                         StackedCompositionBar(CompositionSegment.memory(memory),
                                               format: .memoryBytes,
                                               title: "内存分布",
-                                              barHeight: 8,
+                                              barHeight: 10,
                                               showsLegend: false,
                                               hoveredSegment: $hoveredMemSeg)
-                            .pointingHandCursor()
                     } else {
-                        Color.clear.frame(height: 8)
+                        Color.clear.frame(height: 10)
                     }
                 }
                 .frame(height: 22, alignment: .center)
@@ -436,9 +433,8 @@ struct PanelCockpitView: View {
 
                 Text(gpu?.utilization.map { formatter.percent($0) } ?? MetricFormatter.unavailable)
                     .font(.system(size: 23.5, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(util >= 0.88 ? Design.Palette.critical : Design.Palette.primaryText)
+                    .foregroundStyle(util >= 0.90 ? Design.Palette.critical : Design.Palette.primaryText)
                     .lineLimit(1)
-                    .contentTransition(.numericText())
 
                 HeroSparkline(
                     samples: engine.history[.gpuUtilization],
@@ -519,7 +515,6 @@ struct PanelCockpitView: View {
                     .foregroundStyle(alertTint ?? Design.Palette.primaryText)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
-                    .contentTransition(.numericText())
 
                 VStack(alignment: .leading, spacing: 0) {
                     CapacityBar(fraction: usedFrac, tint: barTint, height: 7)
@@ -706,6 +701,7 @@ struct PanelCockpitView: View {
                         }
                     }
                 }
+                .frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
@@ -1765,14 +1761,7 @@ private struct CockpitStaticCard<Content: View>: View {
             .padding(.horizontal, Design.Space.l)
             .padding(.vertical, 9)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: Design.Radius.card, style: .continuous)
-                    .fill(Design.Palette.cardFill)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: Design.Radius.card, style: .continuous)
-                    .strokeBorder(Design.Palette.cardBorder, lineWidth: Design.Space.hairline)
-            )
+            .frostedBentoCard(cornerRadius: Design.Radius.card, isInteractive: true)
     }
 }
 
@@ -1853,14 +1842,7 @@ private struct CockpitDrawerCard<Content: View>: View {
         .padding(.horizontal, Design.Space.l)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: Design.Radius.card, style: .continuous)
-                .fill(Design.Palette.cardFill)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: Design.Radius.card, style: .continuous)
-                .strokeBorder(accent.opacity(0.32), lineWidth: Design.Space.hairline)
-        )
+        .frostedBentoCard(accent: accent, cornerRadius: Design.Radius.card, isSelected: true, isInteractive: true)
     }
 }
 

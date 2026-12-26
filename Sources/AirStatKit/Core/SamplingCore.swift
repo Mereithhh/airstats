@@ -81,6 +81,13 @@ final class SourceSlot<Source: MetricSource> {
             }
         }
 
+        // Preserve the last valid `.value` across transient `.pending` rebaseline ticks
+        // (e.g., when re-opening the menu bar panel after collectors were suspended).
+        // Prevents the UI from flashing "正在采集数据…" and bouncing height for 350ms.
+        if case .failure(.pending) = newState, state.isAvailable {
+            return false
+        }
+
         let changed = newState != state
         state = newState
         return changed

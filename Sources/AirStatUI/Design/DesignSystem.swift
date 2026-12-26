@@ -103,46 +103,65 @@ public enum Design {
             Color(nsColor: defaultMetricNSColor(id))
         }
 
+        /// B1 Aurora Translucent Glass palette — soft luminous pastel-jewel tones calibrated
+        /// separately for dark smoked frosted glass and light morning-frost glass.
         public static func defaultMetricNSColor(_ id: CollectorID) -> NSColor {
             switch id {
             case .cpu:
-                return dynamicColor(dark: (0.290, 0.565, 1.000), light: (0.114, 0.306, 0.847)) // #4A90FF / #1D4ED8
+                return dynamicColor(dark: (0.494, 0.729, 1.000), light: (0.188, 0.478, 0.925)) // #7EBAFF / #307AEC
             case .memory:
-                return dynamicColor(dark: (0.063, 0.824, 0.576), light: (0.020, 0.588, 0.412)) // #10D293 / #059669
+                return dynamicColor(dark: (0.400, 0.878, 0.722), light: (0.071, 0.659, 0.486)) // #66E0B8 / #12A87C
             case .gpu:
-                return dynamicColor(dark: (0.718, 0.388, 1.000), light: (0.486, 0.227, 0.929)) // #B763FF / #7C3AED
+                return dynamicColor(dark: (0.737, 0.612, 1.000), light: (0.541, 0.361, 0.933)) // #BC9CFF / #8A5CEE
             case .network:
-                return dynamicColor(dark: (0.055, 0.808, 0.933), light: (0.031, 0.569, 0.698)) // #0ECEEE / #0891B2
+                return dynamicColor(dark: (0.455, 0.855, 0.957), light: (0.094, 0.635, 0.839)) // #74DAF4 / #18A2D6
             case .disk:
-                return dynamicColor(dark: (0.451, 0.471, 1.000), light: (0.310, 0.275, 0.898)) // #7378FF / #4F46E5
+                return dynamicColor(dark: (0.573, 0.659, 1.000), light: (0.329, 0.424, 0.925)) // #92A8FF / #546CEC
             case .power:
-                return dynamicColor(dark: (1.000, 0.686, 0.118), light: (0.851, 0.467, 0.024)) // #FFAF1E / #D97706
+                return dynamicColor(dark: (0.957, 0.808, 0.525), light: (0.847, 0.557, 0.133)) // #F4CE86 / #D88E22
             case .thermal:
-                return dynamicColor(dark: (1.000, 0.490, 0.145), light: (0.918, 0.345, 0.047)) // #FF7D25 / #EA580C
+                return dynamicColor(dark: (0.949, 0.729, 0.580), light: (0.871, 0.502, 0.298)) // #F2BA94 / #DE804C
             case .processes, .system:
                 return .secondaryLabelColor
             }
         }
 
-        /// Luminous electric-cyan sibling tone for Efficiency cores so P-cores and E-cores pop clearly.
+        /// Soft glacier-cyan sibling tone for Efficiency cores.
         public static let efficiencyCore = Color(nsColor: dynamicColor(
-            dark: (0.180, 0.820, 0.996),   // #2ED1FE
-            light: (0.008, 0.518, 0.780)   // #0284C7
+            dark: (0.455, 0.855, 0.957),   // #74DAF4
+            light: (0.094, 0.635, 0.839)   // #18A2D6
         ))
 
-        /// Vivid solar amber & crimson-rose alert tones.
+        /// Soft champagne-gold & velvet-rose tones (harmonious under frosted glass, no harsh neon clash).
         public static let warning = Color(nsColor: warningNSColor)
         public static let critical = Color(nsColor: criticalNSColor)
+        public static let diskWrite = Color(nsColor: dynamicColor(
+            dark: (0.949, 0.729, 0.580),   // #F2BA94
+            light: (0.871, 0.502, 0.298)   // #DE804C
+        ))
 
         public static let warningNSColor = dynamicColor(
-            dark: (1.000, 0.686, 0.118),   // #FFAF1E
-            light: (0.851, 0.467, 0.024)   // #D97706
+            dark: (0.949, 0.784, 0.533),   // #F2C888
+            light: (0.839, 0.573, 0.204)   // #D69234
         )
 
         public static let criticalNSColor = dynamicColor(
-            dark: (1.000, 0.278, 0.424),   // #FF476C
-            light: (0.882, 0.114, 0.282)   // #E11D48
+            dark: (0.973, 0.518, 0.596),   // #F88498
+            light: (0.878, 0.267, 0.384)   // #E04462
         )
+
+        /// Borderless soft recessed glass well inside frosted Bento cards.
+        public static let wellFill = Color(nsColor: NSColor(name: nil) { appearance in
+            appearance.isDark
+                ? NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.21)
+                : NSColor(srgbRed: 0.059, green: 0.110, blue: 0.220, alpha: 0.044)
+        })
+
+        public static let wellHoverFill = Color(nsColor: NSColor(name: nil) { appearance in
+            appearance.isDark
+                ? NSColor(white: 1, alpha: 0.068)
+                : NSColor(srgbRed: 0.059, green: 0.110, blue: 0.220, alpha: 0.075)
+        })
 
         private static func dynamicColor(dark: (CGFloat, CGFloat, CGFloat),
                                          light: (CGFloat, CGFloat, CGFloat)) -> NSColor {
@@ -172,10 +191,10 @@ public enum Design {
                 : NSColor(white: 0, alpha: 0.085)
         })
 
-        /// Subtle accent colour shift under heavy load for bars and core cells.
+        /// Subtle accent colour shift only at truly heavy load for bars and core cells.
         public static func loadTint(for fraction: Double, base: Color) -> Color {
-            if fraction >= 0.88 { return critical }
-            if fraction >= 0.70 { return warning }
+            if fraction >= 0.90 { return critical }
+            if fraction >= 0.78 { return warning }
             return base
         }
     }
@@ -319,33 +338,42 @@ public struct ReadoutRow: View {
     }
 }
 
-/// Horizontal capacity bar. Used for anything with a real 0...1 maximum, and never
-/// for a rate, which has none.
+/// Horizontal translucent glass capacity bar. Zero per-tick animation churn.
 public struct CapacityBar: View {
     private let fraction: Double
     private let tint: Color
     private let height: CGFloat
+    @Environment(\.colorScheme) private var colorScheme
 
-    public init(fraction: Double, tint: Color, height: CGFloat = 5) {
+    public init(fraction: Double, tint: Color, height: CGFloat = 6) {
         self.fraction = min(max(fraction, 0), 1)
         self.tint = tint
         self.height = height
     }
 
     public var body: some View {
+        let dark = colorScheme == .dark
         GeometryReader { geometry in
             ZStack(alignment: .leading) {
                 Capsule(style: .continuous)
-                    .fill(Design.Palette.track)
-                Capsule(style: .continuous)
-                    .fill(tint)
-                    // Never let a non-zero value render as an invisible sliver; the
-                    // minimum width keeps 0.4% readable as "a little" rather than "none".
-                    .frame(width: max(fraction > 0 ? height : 0, geometry.size.width * fraction))
+                    .fill(Design.Palette.wellFill)
+                if fraction > 0 {
+                    let w = max(height, geometry.size.width * fraction)
+                    Capsule(style: .continuous)
+                        .fill(LinearGradient(
+                            colors: [tint.opacity(dark ? 0.20 : 0.18), tint.opacity(dark ? 0.46 : 0.38)],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        ))
+                        .overlay(
+                            Capsule(style: .continuous)
+                                .strokeBorder(tint.opacity(dark ? 0.62 : 0.52), lineWidth: 0.65)
+                        )
+                        .frame(width: w)
+                }
             }
         }
         .frame(height: height)
-        .animation(Design.Motion.respectingAccessibility(Design.Motion.value), value: fraction)
         .accessibilityHidden(true)
     }
 }
@@ -689,12 +717,12 @@ extension NSAppearance {
     }
 }
 
-// MARK: - Pointing-hand hover cursor (safe in non-activating NSPanels)
+// MARK: - Precision hover cursors (safe in non-activating NSPanels)
 
-/// AppKit tracking-area view that sets `NSCursor.pointingHand` while hovered, even
-/// when hosted inside a `.nonactivatingPanel` where SwiftUI's cursor APIs or
-/// `resetCursorRects` do not fire until the app activates.
-private final class PointingHandTrackingNSView: NSView {
+/// AppKit tracking-area view that sets a custom `NSCursor` while hovered, even
+/// inside a `.nonactivatingPanel` where SwiftUI's cursor APIs do not fire until activated.
+private final class CustomCursorTrackingNSView: NSView {
+    var cursor: NSCursor = .pointingHand
     private var trackingArea: NSTrackingArea?
     private var isInside = false
 
@@ -715,11 +743,11 @@ private final class PointingHandTrackingNSView: NSView {
 
     override func mouseEntered(with event: NSEvent) {
         isInside = true
-        NSCursor.pointingHand.set()
+        cursor.set()
     }
 
     override func cursorUpdate(with event: NSEvent) {
-        if isInside { NSCursor.pointingHand.set() }
+        if isInside { cursor.set() }
     }
 
     override func mouseExited(with event: NSEvent) {
@@ -738,28 +766,48 @@ private final class PointingHandTrackingNSView: NSView {
     }
 }
 
-private struct PointingHandOverlay: NSViewRepresentable {
-    func makeNSView(context: Context) -> PointingHandTrackingNSView {
-        PointingHandTrackingNSView()
+private struct CustomCursorOverlay: NSViewRepresentable {
+    let cursor: NSCursor
+
+    func makeNSView(context: Context) -> CustomCursorTrackingNSView {
+        let view = CustomCursorTrackingNSView()
+        view.cursor = cursor
+        return view
     }
 
-    func updateNSView(_ nsView: PointingHandTrackingNSView, context: Context) {}
+    func updateNSView(_ nsView: CustomCursorTrackingNSView, context: Context) {
+        nsView.cursor = cursor
+    }
 }
 
 extension View {
-    /// Shows the macOS pointing-hand cursor on hover without intercepting clicks or
-    /// leaking cursor stack state if the view disappears while hovered.
+    /// Shows the macOS pointing-hand cursor strictly on clickable controls.
     public func pointingHandCursor(_ enabled: Bool = true) -> some View {
         overlay {
             if enabled {
-                PointingHandOverlay()
+                CustomCursorOverlay(cursor: .pointingHand)
                     .allowsHitTesting(false)
             }
         }
     }
 
-    /// Rich macOS frosted-glass Bento card surface with colored top-left ambient bloom,
-    /// luminous top specular rim, and fluid spring hover illumination.
+    /// Shows the precision crosshair cursor strictly on scrubbable time-series charts.
+    public func crosshairCursor(_ enabled: Bool = true) -> some View {
+        overlay {
+            if enabled {
+                CustomCursorOverlay(cursor: .crosshair)
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
+    /// True single-pass frosted-glass Bento card with a 138° diagonal frost refraction
+    /// gradient, fading diagonal optical rim (zero heavy uniform outline), and an isolated
+    /// localized cursor ripple that NEVER changes whole-card color or floats the card.
+    ///
+    /// Performance: zero nested `.ultraThinMaterial` blurs (relies on the window's single
+    /// hardware `NSVisualEffectView` / `NSGlassEffectView`), and the localized pointer ripple
+    /// lives in its own leaf overlay so pointer movement never re-evaluates card content.
     public func frostedBentoCard(accent: Color? = nil,
                                  cornerRadius: CGFloat = 14,
                                  isSelected: Bool = false,
@@ -767,7 +815,64 @@ extension View {
         modifier(FrostedBentoCardModifier(accent: accent,
                                           cornerRadius: cornerRadius,
                                           isSelected: isSelected,
-                                          isInteractive: isInteractive))
+                                          showsCursorRipple: isInteractive))
+    }
+}
+
+/// Isolated leaf view holding pointer state so moving the cursor across a card updates
+/// ONLY this single radial sheen layer without invalidating the card's child telemetry tree.
+private struct LocalizedCursorRippleLayer: View {
+    let cornerRadius: CGFloat
+    @State private var point: CGPoint?
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let dark = colorScheme == .dark
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        GeometryReader { proxy in
+            let size = proxy.size
+            ZStack {
+                if let p = point, size.width > 0, size.height > 0 {
+                    let center = UnitPoint(x: p.x / size.width, y: p.y / size.height)
+                    // Soft localized frost pool (~140pt) rippling smoothly outward to transparent
+                    shape.fill(
+                        RadialGradient(
+                            stops: [
+                                .init(color: dark ? Color.white.opacity(0.115) : Color(red: 0.09, green: 0.20, blue: 0.42).opacity(0.075), location: 0.0),
+                                .init(color: dark ? Color.white.opacity(0.042) : Color(red: 0.09, green: 0.20, blue: 0.42).opacity(0.028), location: 0.36),
+                                .init(color: .clear, location: 1.0),
+                            ],
+                            center: center,
+                            startRadius: 2,
+                            endRadius: 138
+                        )
+                    )
+                    // Whisper-light local edge catch when pointer glides near the card rim
+                    shape.strokeBorder(
+                        RadialGradient(
+                            colors: [
+                                dark ? Color.white.opacity(0.28) : Color.white.opacity(0.95),
+                                .clear
+                            ],
+                            center: center,
+                            startRadius: 2,
+                            endRadius: 110
+                        ),
+                        lineWidth: 0.85
+                    )
+                }
+            }
+            .animation(.easeOut(duration: 0.18), value: point == nil)
+        }
+        .allowsHitTesting(false)
+        .onContinuousHover(coordinateSpace: .local) { phase in
+            switch phase {
+            case .active(let loc):
+                point = loc
+            case .ended:
+                point = nil
+            }
+        }
     }
 }
 
@@ -775,91 +880,73 @@ private struct FrostedBentoCardModifier: ViewModifier {
     let accent: Color?
     let cornerRadius: CGFloat
     let isSelected: Bool
-    let isInteractive: Bool
+    let showsCursorRipple: Bool
 
-    @State private var isHovering = false
     @Environment(\.colorScheme) private var colorScheme
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         let dark = colorScheme == .dark
-        let bloomOpacity: Double = {
-            if dark { return isSelected ? 0.34 : (isHovering ? 0.30 : 0.19) }
-            return isSelected ? 0.20 : (isHovering ? 0.17 : 0.10)
-        }()
-        let topRim: Color = {
-            if let accent, (isSelected || isHovering) {
-                return accent.opacity(dark ? 0.88 : 0.65)
-            }
-            if let accent {
-                return accent.opacity(dark ? 0.32 : 0.26)
-            }
-            return dark ? Color.white.opacity(0.22) : Color.white.opacity(0.90)
-        }()
-        let bottomRim: Color = {
-            if let accent, (isSelected || isHovering) {
-                return accent.opacity(dark ? 0.42 : 0.30)
-            }
-            return dark ? Color.white.opacity(0.08) : Color.black.opacity(0.09)
-        }()
 
         content
             .background {
-                ZStack {
-                    shape.fill(.ultraThinMaterial)
-                    shape.fill(dark
-                               ? Color(red: 0.075, green: 0.090, blue: 0.135, opacity: isHovering ? 0.56 : 0.66)
-                               : Color.white.opacity(isHovering ? 0.78 : 0.66))
-                    if let accent {
-                        shape.fill(
-                            RadialGradient(
-                                colors: [accent.opacity(bloomOpacity), accent.opacity(bloomOpacity * 0.25), Color.clear],
-                                center: .topLeading,
-                                startRadius: 6,
-                                endRadius: 260
-                            )
-                        )
-                    }
-                    // Subtle overhead specular sheen across the upper glass pane
-                    shape.fill(
-                        LinearGradient(
-                            stops: [
-                                .init(color: Color.white.opacity(dark ? (isHovering ? 0.10 : 0.06) : 0.45), location: 0),
-                                .init(color: Color.clear, location: 0.28),
+                // Single-pass 138° diagonal frosted-glass surface gradient (NO nested blur!)
+                shape.fill(
+                    LinearGradient(
+                        stops: dark
+                            ? [
+                                .init(color: Color.white.opacity(isSelected ? 0.155 : 0.120), location: 0.0),
+                                .init(color: Color.white.opacity(isSelected ? 0.070 : 0.052), location: 0.44),
+                                .init(color: Color.white.opacity(0.020), location: 1.0),
+                            ]
+                            : [
+                                .init(color: Color.white.opacity(isSelected ? 0.86 : 0.78), location: 0.0),
+                                .init(color: Color.white.opacity(isSelected ? 0.56 : 0.48), location: 0.48),
+                                .init(color: Color.white.opacity(0.28), location: 1.0),
                             ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
                     )
+                )
+            }
+            .overlay {
+                if showsCursorRipple {
+                    LocalizedCursorRippleLayer(cornerRadius: cornerRadius)
                 }
             }
-            .overlay(
+            .overlay {
+                // Diagonal fading optical rim (upper-left catches light -> bottom-right fades out)
                 shape.strokeBorder(
                     LinearGradient(
-                        colors: [topRim, bottomRim],
+                        stops: isSelected && accent != nil
+                            ? [
+                                .init(color: accent!.opacity(dark ? 0.65 : 0.55), location: 0.0),
+                                .init(color: accent!.opacity(dark ? 0.22 : 0.18), location: 0.55),
+                                .init(color: Color.clear, location: 1.0),
+                            ]
+                            : (dark
+                                ? [
+                                    .init(color: Color.white.opacity(0.23), location: 0.0),
+                                    .init(color: Color.white.opacity(0.07), location: 0.45),
+                                    .init(color: Color.white.opacity(0.015), location: 1.0),
+                                ]
+                                : [
+                                    .init(color: Color.white.opacity(0.95), location: 0.0),
+                                    .init(color: Color.white.opacity(0.45), location: 0.48),
+                                    .init(color: Color.white.opacity(0.14), location: 1.0),
+                                ]),
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
-                    lineWidth: (isSelected || (isInteractive && isHovering)) ? 1.2 : Design.Space.hairline
+                    lineWidth: isSelected ? 1.0 : 0.8
                 )
-            )
-            .shadow(
-                color: (accent ?? Color.black).opacity(
-                    dark
-                        ? (isHovering ? 0.28 : 0.10)
-                        : (isHovering ? 0.16 : 0.05)
-                ),
-                radius: isHovering ? 18 : 7,
-                x: 0,
-                y: isHovering ? 6 : 2
-            )
-            .offset(y: isInteractive && isHovering ? -1.5 : 0)
-            .scaleEffect(isInteractive && isHovering ? 1.007 : 1.0)
-            .animation(Design.Motion.respectingAccessibility(Design.Motion.hover), value: isHovering)
-            .animation(Design.Motion.respectingAccessibility(Design.Motion.hover), value: isSelected)
-            .onHover { hovering in
-                guard isInteractive else { return }
-                isHovering = hovering
+                .allowsHitTesting(false)
             }
+            .shadow(
+                color: dark ? Color.black.opacity(0.18) : Color(red: 0.10, green: 0.18, blue: 0.34).opacity(0.055),
+                radius: dark ? 10 : 8,
+                x: 0,
+                y: 3
+            )
     }
 }

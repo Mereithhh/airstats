@@ -44,6 +44,7 @@ public struct StackedCompositionBar: View {
 
     @State private var internalHoveredID: String?
     @Environment(\.metricFormatter) private var formatter
+    @Environment(\.colorScheme) private var colorScheme
 
     public init(_ segments: [CompositionSegment],
                 format: ChartValueFormat,
@@ -80,33 +81,51 @@ public struct StackedCompositionBar: View {
 
     @ViewBuilder
     private func bar(in size: CGSize) -> some View {
-        let radius = min(Design.Radius.bar + 1.5, size.height / 2)
+        let dark = colorScheme == .dark
+        let radius = min(size.height / 2.2, 6)
         let outline = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        let rects = segmentRects(in: size)
+        let inset: CGFloat = size.height >= 10 ? 2 : 1
+        let innerSize = CGSize(width: max(0, size.width - inset * 2), height: max(0, size.height - inset * 2))
+        let rects = segmentRects(in: innerSize)
         let hoverID = activeHoverID
+        let sliceRadius = max(2, min(innerSize.height / 2.4, 4.5))
 
         ZStack(alignment: .leading) {
-            outline.fill(Design.Palette.track)
-            if total > 0, size.width > 0 {
+            outline.fill(Design.Palette.wellFill)
+            if total > 0, innerSize.width > 0 {
                 ZStack(alignment: .leading) {
                     ForEach(rects) { item in
                         let isHovered = hoverID == item.segment.id
                         let isDimmed = hoverID != nil && !isHovered
-                        let fillColor = item.segment.isRemainder
-                            ? (isHovered ? Design.Palette.secondaryText.opacity(0.45) : Color.clear)
-                            : item.segment.tint
-                        RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                            .fill(fillColor)
-                            .brightness(isHovered ? 0.14 : 0)
-                            .opacity(isDimmed ? 0.30 : 1.0)
-                            .frame(width: item.width, height: size.height)
-                            .scaleEffect(y: isHovered ? 1.24 : 1.0, anchor: .center)
-                            .offset(x: item.x)
+                        let sliceShape = RoundedRectangle(cornerRadius: sliceRadius, style: .continuous)
+                        if item.segment.isRemainder {
+                            sliceShape
+                                .fill(isHovered ? Design.Palette.wellHoverFill : Design.Palette.track.opacity(0.45))
+                                .opacity(isDimmed ? 0.30 : 1.0)
+                                .frame(width: item.width, height: innerSize.height)
+                                .offset(x: item.x)
+                        } else {
+                            let topAlpha: Double = isHovered ? (dark ? 0.66 : 0.56) : (dark ? 0.44 : 0.36)
+                            let botAlpha: Double = isHovered ? (dark ? 0.34 : 0.28) : (dark ? 0.18 : 0.16)
+                            let edgeAlpha: Double = isHovered ? 0.88 : (dark ? 0.56 : 0.48)
+                            sliceShape
+                                .fill(LinearGradient(
+                                    colors: [item.segment.tint.opacity(topAlpha), item.segment.tint.opacity(botAlpha)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                ))
+                                .overlay(
+                                    sliceShape.strokeBorder(item.segment.tint.opacity(edgeAlpha), lineWidth: isHovered ? 1.0 : 0.65)
+                                )
+                                .opacity(isDimmed ? 0.26 : 1.0)
+                                .frame(width: item.width, height: innerSize.height)
+                                .offset(x: item.x)
+                        }
                     }
                 }
-                .frame(width: size.width, height: size.height, alignment: .leading)
-                .clipShape(outline)
-                .animation(Design.Motion.respectingAccessibility(Design.Motion.scrub), value: hoverID)
+                .frame(width: innerSize.width, height: innerSize.height, alignment: .leading)
+                .offset(x: inset)
+                .animation(.easeOut(duration: 0.10), value: hoverID)
             }
         }
         .contentShape(Rectangle())
@@ -114,7 +133,8 @@ public struct StackedCompositionBar: View {
             guard hoveredSegment != nil else { return }
             switch phase {
             case .active(let location):
-                let hit = rects.first { location.x >= $0.x && location.x <= $0.x + $0.width }?.segment
+                let lx = location.x - inset
+                let hit = rects.first { lx >= $0.x && lx <= $0.x + $0.width }?.segment
                     ?? rects.last?.segment
                 if internalHoveredID != hit?.id {
                     internalHoveredID = hit?.id
@@ -136,12 +156,12 @@ public struct StackedCompositionBar: View {
 
     private func segmentRects(in size: CGSize) -> [SegmentRect] {
         guard total > 0, size.width > 0 else { return [] }
-        let gap: CGFloat = size.height >= 8 ? 1.5 : 1.0
+        let gap: CGFloat = size.height >= 8 ? 2.5 : 1.5
         var result: [SegmentRect] = []
         var x: CGFloat = 0
         for (idx, segment) in segments.enumerated() {
             let rawWidth = CGFloat(segment.value / total) * size.width
-            let drawn = segment.value > 0 ? max(rawWidth, 2) : 0
+            let drawn = segment.value > 0 ? max(rawWidth, 3) : 0
             defer { x += rawWidth }
             guard drawn > 0 else { continue }
             let trimmed = (idx < segments.count - 1 && drawn > gap + 2) ? drawn - gap : drawn

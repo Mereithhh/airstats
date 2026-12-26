@@ -10,8 +10,20 @@ import Observation
 @Observable
 public final class MetricsEngine {
 
-    /// The most recent complete snapshot. Starts as all-`.pending`.
+    /// The most recent complete snapshot (kept for menu-bar & bulk consumers).
     public private(set) var snapshot: SystemSnapshot = .empty
+
+    /// Per-domain observable states so views observing one metric (e.g. `engine.disk`)
+    /// do NOT re-evaluate `body` when unrelated collectors (e.g. `cpu` or `processes`) tick.
+    public private(set) var cpu: MetricState<CPUSnapshot> = .pending
+    public private(set) var memory: MetricState<MemorySnapshot> = .pending
+    public private(set) var gpu: MetricState<GPUSnapshot> = .pending
+    public private(set) var network: MetricState<NetworkSnapshot> = .pending
+    public private(set) var disk: MetricState<DiskSnapshot> = .pending
+    public private(set) var power: MetricState<PowerSnapshot> = .pending
+    public private(set) var thermal: MetricState<ThermalSnapshot> = .pending
+    public private(set) var processes: MetricState<ProcessSnapshot> = .pending
+    public private(set) var system: MetricState<SystemInfoSnapshot> = .pending
 
     /// Bounded ring buffers behind every chart.
     public private(set) var history: MetricHistory
@@ -346,12 +358,25 @@ public final class MetricsEngine {
 
     func ingest(_ new: SystemSnapshot) {
         snapshot = new
+        syncDomainStates(from: new)
         lastUpdate = new.capturedAt
         record(new)
         guard ingestCount < 2 else { return }
         ingestCount += 1
         // The pause that was waiting for rates to exist can take effect now.
         updateActivity()
+    }
+
+    private func syncDomainStates(from s: SystemSnapshot) {
+        if cpu != s.cpu { cpu = s.cpu }
+        if memory != s.memory { memory = s.memory }
+        if gpu != s.gpu { gpu = s.gpu }
+        if network != s.network { network = s.network }
+        if disk != s.disk { disk = s.disk }
+        if power != s.power { power = s.power }
+        if thermal != s.thermal { thermal = s.thermal }
+        if processes != s.processes { processes = s.processes }
+        if system != s.system { system = s.system }
     }
 
     /// Fold a snapshot into history. Only series whose metric is actually available
@@ -464,20 +489,9 @@ public final class MetricsEngine {
     public func loadFixture(snapshot: SystemSnapshot, history: MetricHistory,
                             dayHistory: MinuteHistory = MinuteHistory()) {
         self.snapshot = snapshot
+        syncDomainStates(from: snapshot)
         self.history = history
         self.dayHistory = dayHistory
         self.lastUpdate = snapshot.capturedAt
     }
-
-    // MARK: Convenience accessors for the UI
-
-    public var cpu: MetricState<CPUSnapshot> { snapshot.cpu }
-    public var memory: MetricState<MemorySnapshot> { snapshot.memory }
-    public var gpu: MetricState<GPUSnapshot> { snapshot.gpu }
-    public var network: MetricState<NetworkSnapshot> { snapshot.network }
-    public var disk: MetricState<DiskSnapshot> { snapshot.disk }
-    public var power: MetricState<PowerSnapshot> { snapshot.power }
-    public var thermal: MetricState<ThermalSnapshot> { snapshot.thermal }
-    public var processes: MetricState<ProcessSnapshot> { snapshot.processes }
-    public var system: MetricState<SystemInfoSnapshot> { snapshot.system }
 }
