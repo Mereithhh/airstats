@@ -83,7 +83,7 @@ public struct DiskMirrorChart: View {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(Design.Palette.wellFill)
 
-                    Canvas(rendersAsynchronously: false) { ctx, s in
+                    Canvas(rendersAsynchronously: true) { ctx, s in
                         let midY = s.height * 0.54
                         // Subtle center horizon line
                         var horizon = Path()

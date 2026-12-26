@@ -890,23 +890,13 @@ private struct FrostedBentoCardModifier: ViewModifier {
 
         content
             .background {
-                // Single-pass 138° diagonal frosted-glass surface gradient (NO nested blur!)
+                // Uniform, calm frosted-glass mist across the entire card width
+                // (no lopsided left-to-right gradient on wide cards; gradient only appears
+                // locally around the pointer via `LocalizedCursorRippleLayer`).
                 shape.fill(
-                    LinearGradient(
-                        stops: dark
-                            ? [
-                                .init(color: Color.white.opacity(isSelected ? 0.155 : 0.120), location: 0.0),
-                                .init(color: Color.white.opacity(isSelected ? 0.070 : 0.052), location: 0.44),
-                                .init(color: Color.white.opacity(0.020), location: 1.0),
-                            ]
-                            : [
-                                .init(color: Color.white.opacity(isSelected ? 0.86 : 0.78), location: 0.0),
-                                .init(color: Color.white.opacity(isSelected ? 0.56 : 0.48), location: 0.48),
-                                .init(color: Color.white.opacity(0.28), location: 1.0),
-                            ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
+                    dark
+                        ? Color.white.opacity(isSelected ? 0.088 : 0.056)
+                        : Color.white.opacity(isSelected ? 0.68 : 0.54)
                 )
             }
             .overlay {
@@ -915,38 +905,20 @@ private struct FrostedBentoCardModifier: ViewModifier {
                 }
             }
             .overlay {
-                // Diagonal fading optical rim (upper-left catches light -> bottom-right fades out)
+                // Feather-light uniform hairline rim + subtle top-edge light catch
                 shape.strokeBorder(
-                    LinearGradient(
-                        stops: isSelected && accent != nil
-                            ? [
-                                .init(color: accent!.opacity(dark ? 0.65 : 0.55), location: 0.0),
-                                .init(color: accent!.opacity(dark ? 0.22 : 0.18), location: 0.55),
-                                .init(color: Color.clear, location: 1.0),
-                            ]
-                            : (dark
-                                ? [
-                                    .init(color: Color.white.opacity(0.23), location: 0.0),
-                                    .init(color: Color.white.opacity(0.07), location: 0.45),
-                                    .init(color: Color.white.opacity(0.015), location: 1.0),
-                                ]
-                                : [
-                                    .init(color: Color.white.opacity(0.95), location: 0.0),
-                                    .init(color: Color.white.opacity(0.45), location: 0.48),
-                                    .init(color: Color.white.opacity(0.14), location: 1.0),
-                                ]),
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: isSelected ? 1.0 : 0.8
+                    isSelected && accent != nil
+                        ? accent!.opacity(dark ? 0.52 : 0.45)
+                        : (dark ? Color.white.opacity(0.085) : Color.white.opacity(0.76)),
+                    lineWidth: isSelected ? 0.9 : 0.6
                 )
                 .allowsHitTesting(false)
             }
             .shadow(
-                color: dark ? Color.black.opacity(0.18) : Color(red: 0.10, green: 0.18, blue: 0.34).opacity(0.055),
-                radius: dark ? 10 : 8,
+                color: dark ? Color.black.opacity(0.16) : Color(red: 0.10, green: 0.18, blue: 0.34).opacity(0.05),
+                radius: dark ? 9 : 7,
                 x: 0,
-                y: 3
+                y: 2.5
             )
     }
 }

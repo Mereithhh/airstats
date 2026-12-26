@@ -1916,38 +1916,28 @@ private struct HeroSparkline: View {
                 let points = plotPoints(values: slice, in: rect)
                 let linePath = smoothPath(points)
                 let fillPath = areaPath(linePath: linePath, points: points, bottom: rect.maxY)
-                ZStack {
-                    PlotShape(fillPath)
-                        .fill(LinearGradient(
-                            colors: [tint.opacity(0.24), tint.opacity(0.02)],
-                            startPoint: .top, endPoint: .bottom
-                        ))
-                    PlotShape(linePath)
-                        .stroke(tint, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+                Canvas(rendersAsynchronously: true) { ctx, _ in
+                    ctx.fill(fillPath, with: .linearGradient(
+                        Gradient(colors: [tint.opacity(0.24), tint.opacity(0.02)]),
+                        startPoint: CGPoint(x: 0, y: rect.minY),
+                        endPoint: CGPoint(x: 0, y: rect.maxY)
+                    ))
+                    ctx.stroke(linePath, with: .color(tint),
+                               style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
 
                     if let scrub, scrub.index >= 0, scrub.index < points.count {
                         let pt = points[scrub.index]
-                        Path { path in
-                            path.move(to: CGPoint(x: pt.x, y: rect.minY))
-                            path.addLine(to: CGPoint(x: pt.x, y: rect.maxY))
-                        }
-                        .stroke(tint.opacity(0.45), style: StrokeStyle(lineWidth: 0.75))
-
-                        Circle()
-                            .fill(tint)
-                            .frame(width: 5, height: 5)
-                            .shadow(color: tint.opacity(0.55), radius: 2)
-                            .position(pt)
+                        var line = Path()
+                        line.move(to: CGPoint(x: pt.x, y: rect.minY))
+                        line.addLine(to: CGPoint(x: pt.x, y: rect.maxY))
+                        ctx.stroke(line, with: .color(tint.opacity(0.45)), lineWidth: 0.75)
+                        ctx.fill(Path(ellipseIn: CGRect(x: pt.x - 2.5, y: pt.y - 2.5, width: 5, height: 5)),
+                                 with: .color(tint))
                     } else if let last = points.last {
-                        // Subtle live beacon on the latest sample point
-                        Circle()
-                            .fill(tint.opacity(0.26))
-                            .frame(width: 8, height: 8)
-                            .position(last)
-                        Circle()
-                            .fill(tint)
-                            .frame(width: 3.5, height: 3.5)
-                            .position(last)
+                        ctx.fill(Path(ellipseIn: CGRect(x: last.x - 4, y: last.y - 4, width: 8, height: 8)),
+                                 with: .color(tint.opacity(0.26)))
+                        ctx.fill(Path(ellipseIn: CGRect(x: last.x - 1.75, y: last.y - 1.75, width: 3.5, height: 3.5)),
+                                 with: .color(tint))
                     }
                 }
                 .contentShape(Rectangle())

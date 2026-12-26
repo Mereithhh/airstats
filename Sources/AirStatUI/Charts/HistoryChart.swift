@@ -277,45 +277,140 @@ public struct HistoryChart: View {
         .onAppear { appearedWhileDisclosing = isDisclosing }
     }
 
-    /// One layer per mark rather than one drawing pass. See `PlotShape` for why this
-    /// is not a `Canvas`, and the type comment for why there are so few of them.
+    /// Single-layer asynchronous GPU `Canvas` consolidating grid, shading, secondary trace,
+    /// translucent gradient area, primary curve, live endpoint dot, and hover crosshair into
+    /// one off-main-thread rasterization pass (cuts 5–6 CA backing layers per chart down to 1).
     @ViewBuilder
     private func marks(_ window: Window, in size: CGSize) -> some View {
         let rect = ChartLayout.plotRect(in: size)
         if rect.width > 1, rect.height > 1 {
             if window.isEmpty {
-                // The frame the plot will have, drawn before there is a plot, so the
-                // first samples land inside a chart instead of turning a blank into
-                // one. What Activity Monitor does with its empty history.
-                ZStack {
+                Canvas(rendersAsynchronously: true) { ctx, canvasSize in
+                    let r = ChartLayout.plotRect(in: canvasSize)
+                    guard r.width > 1, r.height > 1 else { return }
                     if ChartSettings.showsGrid {
-                        PlotShape(BandPlot.gridPath(in: rect, marks: HistoryAxis.marks))
-                            .stroke(Design.Palette.primaryText.opacity(Design.Chart.gridOpacity),
-                                    lineWidth: Design.Space.hairline)
+                        ctx.stroke(BandPlot.gridPath(in: r, marks: HistoryAxis.marks),
+                                   with: .color(Design.Palette.primaryText.opacity(Design.Chart.gridOpacity)),
+                                   lineWidth: Design.Space.hairline)
                     }
-                    EmptyBaseline(rect: rect)
+                    var base = Path()
+                    base.move(to: CGPoint(x: r.minX, y: r.maxY))
+                    base.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
+                    ctx.stroke(base, with: .color(Design.Palette.separator.opacity(0.45)),
+                               lineWidth: Design.Space.hairline)
                 }
             } else {
                 let plot = window.primary.plot(in: rect, scale: window.scale)
                 let secondary = window.secondary.map { $0.plot(in: rect, scale: window.scale) }
                 let shade = window.shade.map { $0.plot(in: rect, scale: Self.unitScale) }
-                ZStack {
-                    if let shade, shade.straddles(Self.shadeThreshold) {
-                        ShadeLayer(plot: shade)
+                let scrubbedCol = scrub.map { plot.column(at: rect.minX + rect.width * CGFloat($0.fraction)) }
+                let style = settings.style
+                let levelsWhenSparse = window.range == .recent
+
+                ZStack(alignment: .topLeading) {
+                    Canvas(rendersAsynchronously: true) { ctx, _ in
+                        if let shade, shade.straddles(Self.shadeThreshold) {
+                            ctx.fill(shade.spanPath { $0.mean >= Self.shadeThreshold },
+                                     with: .color(Design.Palette.primaryText.opacity(Design.Chart.gridOpacity * 0.75)))
+                        }
+                        if ChartSettings.showsGrid {
+                            ctx.stroke(plot.gridPath(marks: HistoryAxis.marks),
+                                       with: .color(Design.Palette.primaryText.opacity(Design.Chart.gridOpacity)),
+                                       lineWidth: Design.Space.hairline)
+                        }
+                        if let secondary, !secondary.isEmpty {
+                            ctx.stroke(secondary.strokeMarksPath(lineWidth: SecondaryLayer.lineWidth),
+                                       with: .color(lineTint.opacity(0.55)),
+                                       style: StrokeStyle(lineWidth: SecondaryLayer.lineWidth,
+                                                          lineCap: .round, lineJoin: .round))
+                        }
+
+                        if !plot.isEmpty {
+                            let marked = scrubbedCol ?? plot.newestSampled
+                            if plot.supportsTrend || !levelsWhenSparse {
+                                switch style {
+                                case .bars:
+                                    ctx.fill(plot.barPath(newest: marked),
+                                             with: .linearGradient(
+                                                 Gradient(colors: [lineTint.opacity(0.55), lineTint.opacity(0.22)]),
+                                                 startPoint: CGPoint(x: 0, y: rect.minY),
+                                                 endPoint: CGPoint(x: 0, y: rect.maxY)
+                                             ))
+                                case .filledLine, .line:
+                                    if style == .filledLine {
+                                        ctx.fill(plot.filledBandPath(),
+                                                 with: .linearGradient(
+                                                     Gradient(stops: [
+                                                         .init(color: lineTint.opacity(0.32), location: 0.0),
+                                                         .init(color: lineTint.opacity(0.10), location: 0.60),
+                                                         .init(color: lineTint.opacity(0.01), location: 1.0),
+                                                     ]),
+                                                     startPoint: CGPoint(x: 0, y: rect.minY),
+                                                     endPoint: CGPoint(x: 0, y: rect.maxY)
+                                                 ))
+                                    } else {
+                                        ctx.fill(plot.bandPath(), with: .color(bandTint))
+                                    }
+                                    ctx.stroke(plot.strokeMarksPath(lineWidth: Design.Chart.lineWidth, newest: marked),
+                                               with: .color(lineTint.opacity(0.92)),
+                                               style: StrokeStyle(lineWidth: Design.Chart.lineWidth,
+                                                                  lineCap: .round, lineJoin: .round))
+                                    if scrubbedCol == nil, let newest = plot.newestSampled, let col = plot.columns[newest] {
+                                        let pt = CGPoint(x: plot.x(newest), y: plot.y(col.mean))
+                                        ctx.fill(Path(ellipseIn: CGRect(x: pt.x - 4, y: pt.y - 4, width: 8, height: 8)),
+                                                 with: .color(lineTint.opacity(0.26)))
+                                        let coreRect = CGRect(x: pt.x - 2, y: pt.y - 2, width: 4, height: 4)
+                                        ctx.fill(Path(ellipseIn: coreRect), with: .color(Color.white.opacity(0.95)))
+                                        ctx.stroke(Path(ellipseIn: coreRect), with: .color(lineTint), lineWidth: 1.2)
+                                    }
+                                }
+                            } else {
+                                ctx.stroke(plot.levelPath(),
+                                           with: .color(lineTint.opacity(0.45)),
+                                           style: StrokeStyle(lineWidth: Design.Chart.lineWidth, lineCap: .butt, dash: [2, 3]))
+                            }
+                        }
+
+                        if let scrub, let colIdx = scrubbedCol {
+                            let x = plot.x(colIdx)
+                            var hairline = Path()
+                            hairline.move(to: CGPoint(x: x, y: rect.minY))
+                            hairline.addLine(to: CGPoint(x: x, y: rect.maxY))
+                            ctx.stroke(hairline,
+                                       with: .linearGradient(
+                                           Gradient(colors: [lineTint.opacity(0.22), lineTint.opacity(0.88), lineTint.opacity(0.22)]),
+                                           startPoint: CGPoint(x: x, y: rect.minY),
+                                           endPoint: CGPoint(x: x, y: rect.maxY)
+                                       ),
+                                       lineWidth: 1.1)
+                            if let col = scrub.column {
+                                let y = plot.y(col.mean)
+                                ctx.fill(Path(ellipseIn: CGRect(x: x - 5.5, y: y - 5.5, width: 11, height: 11)),
+                                         with: .color(lineTint.opacity(0.28)))
+                                let dotRect = CGRect(x: x - 2.5, y: y - 2.5, width: 5, height: 5)
+                                ctx.fill(Path(ellipseIn: dotRect), with: .color(Color.white))
+                                ctx.stroke(Path(ellipseIn: dotRect), with: .color(lineTint), lineWidth: 1.5)
+                            }
+                        }
                     }
-                    if ChartSettings.showsGrid {
-                        PlotShape(plot.gridPath(marks: HistoryAxis.marks))
-                            .stroke(Design.Palette.primaryText.opacity(Design.Chart.gridOpacity),
-                                    lineWidth: Design.Space.hairline)
-                    }
-                    if let secondary {
-                        SecondaryLayer(plot: secondary, tint: lineTint)
-                    }
-                    BandLayer(plot: plot, lineTint: lineTint, bandTint: bandTint,
-                              style: settings.style, levelsWhenSparse: window.range == .recent,
-                              scrubbed: scrub.map { plot.column(at: rect.minX + rect.width * CGFloat($0.fraction)) })
-                    if let scrub {
-                        crosshair(plot, window: window, scrub: scrub)
+
+                    if let scrub, let colIdx = scrubbedCol {
+                        let x = plot.x(colIdx)
+                        let pillX = min(max(x, rect.minX + 64), rect.maxX - 64)
+                        SwiftUI.Text(scrubReadout(scrub, in: window))
+                            .font(.system(size: 9.5, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(Design.Palette.primaryText)
+                            .lineLimit(1)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2.5)
+                            .background(
+                                Capsule(style: .continuous)
+                                    .fill(Design.Palette.wellFill)
+                                    .background(Capsule(style: .continuous).fill(.regularMaterial))
+                            )
+                            .overlay(Capsule().strokeBorder(lineTint.opacity(0.45), lineWidth: 0.7))
+                            .position(x: pillX, y: max(rect.minY + 10, 11))
+                            .allowsHitTesting(false)
                     }
                 }
                 .contentShape(Rectangle())
@@ -335,58 +430,6 @@ public struct HistoryChart: View {
     }
 
     private static let unitScale = ChartScale(upperBound: 1, isDerived: false, peak: 1)
-
-    /// Accent-tinted vertical laser crosshair, luminous target ring on the curve,
-    /// and a floating frosted tooltip pill clamped safely inside the plot bounds.
-    private func crosshair(_ plot: BandPlot, window: Window, scrub: Scrub) -> some View {
-        let column = plot.column(at: plot.rect.minX + plot.rect.width * CGFloat(scrub.fraction))
-        let x = plot.x(column)
-        var hairline = Path()
-        hairline.move(to: CGPoint(x: x, y: plot.rect.minY))
-        hairline.addLine(to: CGPoint(x: x, y: plot.rect.maxY))
-        let label = scrubReadout(scrub, in: window)
-        let pillX = min(max(x, plot.rect.minX + 64), plot.rect.maxX - 64)
-
-        return ZStack(alignment: .topLeading) {
-            PlotShape(hairline)
-                .stroke(
-                    LinearGradient(
-                        colors: [lineTint.opacity(0.25), lineTint.opacity(0.90), lineTint.opacity(0.25)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    ),
-                    lineWidth: 1.2
-                )
-
-            if let col = scrub.column {
-                let y = plot.y(col.mean)
-                Circle()
-                    .fill(lineTint.opacity(0.28))
-                    .frame(width: 11, height: 11)
-                    .position(x: x, y: y)
-                Circle()
-                    .fill(Color.white)
-                    .frame(width: 5, height: 5)
-                    .overlay(Circle().strokeBorder(lineTint, lineWidth: 1.5))
-                    .position(x: x, y: y)
-            }
-
-            SwiftUI.Text(label)
-                .font(.system(size: 9.5, weight: .semibold).monospacedDigit())
-                .foregroundStyle(Design.Palette.primaryText)
-                .lineLimit(1)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 2.5)
-                .background(
-                    Capsule(style: .continuous)
-                        .fill(Design.Palette.wellFill)
-                        .background(Capsule(style: .continuous).fill(.regularMaterial))
-                )
-                .overlay(Capsule().strokeBorder(lineTint.opacity(0.45), lineWidth: 0.7))
-                .position(x: pillX, y: max(plot.rect.minY + 10, 11))
-        }
-        .allowsHitTesting(false)
-    }
 
     /// The top of a fixed vertical axis, stated in place; a derived one is reported
     /// in the footer, where nothing can cover it. Left out when the data reaches

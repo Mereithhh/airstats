@@ -66,7 +66,7 @@ struct PanelCoreClusterSection: View {
                     let cols = max(colsPerRow, 1)
                     let cellW = max((size.width - gap * CGFloat(cols - 1)) / CGFloat(cols), 4)
 
-                    Canvas(rendersAsynchronously: false) { context, canvasSize in
+                    Canvas(rendersAsynchronously: true) { context, canvasSize in
                         let corner = min(cellW / 3.0, 5.0)
                         let wellColor = dark
                             ? Color.black.opacity(0.21)
