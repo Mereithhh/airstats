@@ -313,10 +313,11 @@ public struct HistoryChart: View {
                               style: settings.style, levelsWhenSparse: window.range == .recent,
                               scrubbed: scrub.map { plot.column(at: rect.minX + rect.width * CGFloat($0.fraction)) })
                     if let scrub {
-                        crosshair(plot, at: scrub.fraction)
+                        crosshair(plot, window: window, scrub: scrub)
                     }
                 }
                 .contentShape(Rectangle())
+                .pointingHandCursor()
                 .onContinuousHover(coordinateSpace: .local) { phase in
                     switch phase {
                     case .active(let point):
@@ -333,17 +334,54 @@ public struct HistoryChart: View {
 
     private static let unitScale = ChartScale(upperBound: 1, isDerived: false, peak: 1)
 
-    /// A hairline at the scrubbed column. The marker on its mean is part of the
-    /// line's own stroke, see `BandLayer`; a gap column gets the hairline alone,
-    /// since there is no value to mark and the footer says so.
-    private func crosshair(_ plot: BandPlot, at fraction: Double) -> some View {
-        let column = plot.column(at: plot.rect.minX + plot.rect.width * CGFloat(fraction))
+    /// Accent-tinted vertical laser crosshair, luminous target ring on the curve,
+    /// and a floating frosted tooltip pill clamped safely inside the plot bounds.
+    private func crosshair(_ plot: BandPlot, window: Window, scrub: Scrub) -> some View {
+        let column = plot.column(at: plot.rect.minX + plot.rect.width * CGFloat(scrub.fraction))
         let x = plot.x(column)
         var hairline = Path()
         hairline.move(to: CGPoint(x: x, y: plot.rect.minY))
         hairline.addLine(to: CGPoint(x: x, y: plot.rect.maxY))
-        return PlotShape(hairline)
-            .stroke(Design.Palette.secondaryText.opacity(0.5), lineWidth: Design.Space.hairline)
+        let label = scrubReadout(scrub, in: window)
+        let pillX = min(max(x, plot.rect.minX + 64), plot.rect.maxX - 64)
+
+        return ZStack(alignment: .topLeading) {
+            PlotShape(hairline)
+                .stroke(
+                    LinearGradient(
+                        colors: [lineTint.opacity(0.25), lineTint.opacity(0.90), lineTint.opacity(0.25)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    lineWidth: 1.2
+                )
+
+            if let col = scrub.column {
+                let y = plot.y(col.mean)
+                Circle()
+                    .fill(lineTint.opacity(0.32))
+                    .frame(width: 13, height: 13)
+                    .position(x: x, y: y)
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: 5.5, height: 5.5)
+                    .overlay(Circle().strokeBorder(lineTint, lineWidth: 1.6))
+                    .shadow(color: lineTint.opacity(0.85), radius: 4)
+                    .position(x: x, y: y)
+            }
+
+            SwiftUI.Text(label)
+                .font(.system(size: 9.5, weight: .semibold).monospacedDigit())
+                .foregroundStyle(Design.Palette.primaryText)
+                .lineLimit(1)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 2.5)
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay(Capsule().strokeBorder(lineTint.opacity(0.55), lineWidth: 0.8))
+                .shadow(color: Color.black.opacity(0.22), radius: 5, y: 2)
+                .position(x: pillX, y: max(plot.rect.minY + 9, 10))
+        }
+        .allowsHitTesting(false)
     }
 
     /// The top of a fixed vertical axis, stated in place; a derived one is reported
@@ -564,6 +602,7 @@ struct QuietSegmentedControl<Value: Hashable>: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .pointingHandCursor()
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
@@ -611,13 +650,48 @@ struct BandLayer: View {
     private var trend: some View {
         switch style {
         case .bars:
-            PlotShape(plot.barPath(newest: marked)).fill(lineTint)
+            PlotShape(plot.barPath(newest: marked))
+                .fill(LinearGradient(
+                    colors: [lineTint, lineTint.opacity(0.55)],
+                    startPoint: .top, endPoint: .bottom
+                ))
         case .filledLine, .line:
-            PlotShape(style == .filledLine ? plot.filledBandPath() : plot.bandPath()).fill(bandTint)
+            if style == .filledLine {
+                PlotShape(plot.filledBandPath())
+                    .fill(LinearGradient(
+                        stops: [
+                            .init(color: lineTint.opacity(0.42), location: 0.0),
+                            .init(color: lineTint.opacity(0.16), location: 0.55),
+                            .init(color: lineTint.opacity(0.01), location: 1.0),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ))
+            } else {
+                PlotShape(plot.bandPath()).fill(bandTint)
+            }
+            // Soft outer neon bloom behind the primary telemetry curve
+            PlotShape(plot.linePath())
+                .stroke(lineTint.opacity(0.32), style: StrokeStyle(lineWidth: 4.5,
+                                                                   lineCap: .round, lineJoin: .round))
+                .blur(radius: 2.2)
+            // Crisp primary stroke + point markers
             PlotShape(plot.strokeMarksPath(lineWidth: Design.Chart.lineWidth, newest: marked))
-
                 .stroke(lineTint, style: StrokeStyle(lineWidth: Design.Chart.lineWidth,
                                                      lineCap: .round, lineJoin: .round))
+            // Luminous live endpoint beacon when not actively scrubbing
+            if scrubbed == nil, let newest = plot.newestSampled, let col = plot.columns[newest] {
+                let pt = CGPoint(x: plot.x(newest), y: plot.y(col.mean))
+                Circle()
+                    .fill(lineTint.opacity(0.32))
+                    .frame(width: 9, height: 9)
+                    .position(pt)
+                Circle()
+                    .fill(Color.white.opacity(0.95))
+                    .frame(width: 4, height: 4)
+                    .overlay(Circle().strokeBorder(lineTint, lineWidth: 1.2))
+                    .position(pt)
+            }
         }
     }
 }

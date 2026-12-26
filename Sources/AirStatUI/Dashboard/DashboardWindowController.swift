@@ -80,7 +80,7 @@ public final class DashboardWindowController: NSObject, NSWindowDelegate {
         hosting.translatesAutoresizingMaskIntoConstraints = true
         hosting.autoresizingMask = [.width, .height]
 
-        let rect = NSRect(x: 0, y: 0, width: 1060, height: 820)
+        let rect = NSRect(x: 0, y: 0, width: 1120, height: 890)
         let window = NSWindow(
             contentRect: rect,
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
@@ -91,7 +91,7 @@ public final class DashboardWindowController: NSObject, NSWindowDelegate {
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.isMovableByWindowBackground = true
-        window.minSize = NSSize(width: 880, height: 660)
+        window.minSize = NSSize(width: 960, height: 700)
         window.isOpaque = false
         window.backgroundColor = .clear
         window.isReleasedWhenClosed = false

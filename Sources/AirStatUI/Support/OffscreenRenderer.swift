@@ -109,7 +109,7 @@ public enum OffscreenRenderer {
                                 width: PanelSettings.width, scale: request.scale)
         case .dashboard:
             return renderHosted(DashboardPreviewHost(request: request), appearance: appearance,
-                                width: 1060, scale: request.scale)
+                                width: 1120, scale: request.scale)
         case .desktopWidget:
             return renderHosted(DesktopWidgetPreviewHost(request: request), appearance: appearance,
                                 width: request.settings.desktopWidget.width, scale: request.scale)
@@ -291,7 +291,7 @@ private struct DashboardPreviewHost: View {
 
     var body: some View {
         DashboardView(engine: PreviewEngine.make(request), settings: PreviewEngine.store(request))
-            .frame(width: 1060, height: 820)
+            .frame(width: 1120, height: 890)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .environment(\.rendersOffscreen, true)
     }

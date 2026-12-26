@@ -58,7 +58,10 @@ struct PanelCoreClusterSection: View {
 
     private var trailingReadoutText: String {
         if let index = hoveredCore, loads.indices.contains(index) {
-            return "\(prefix)\(index + 1) · \(formatter.percent(loads[index].busy))"
+            let core = loads[index]
+            let user = max(0, min(1, core.user + core.nice))
+            let sys = max(0, min(1 - user, core.system))
+            return "\(prefix)\(index + 1) · \(formatter.percent(core.busy))  (用户 \(formatter.percent(user)) · 系统 \(formatter.percent(sys)))"
         }
         return busy.map { formatter.percent($0) } ?? MetricFormatter.unavailable
     }
@@ -72,12 +75,13 @@ struct PanelCoreClusterSection: View {
 
     private func coreRow(range: Range<Int>) -> some View {
         let count = range.count
-        let barHeight: CGFloat = rows.count > 1 ? 22 : 28
+        let barHeight: CGFloat = rows.count > 1 ? 24 : 32
         return GeometryReader { proxy in
-            let gap: CGFloat = count > 12 ? 2.5 : 3.5
+            let gap: CGFloat = count > 12 ? 3.0 : 4.5
             let totalGap = gap * CGFloat(max(count - 1, 0))
-            let barWidth = max((proxy.size.width - totalGap) / CGFloat(max(count, 1)), 3)
-            let radius = min(barWidth / 2.2, 3)
+            let barWidth = max((proxy.size.width - totalGap) / CGFloat(max(count, 1)), 4)
+            let radius = min(barWidth / 2.6, 5)
+            let showMicroLabel = barWidth >= 26
 
             HStack(spacing: gap) {
                 ForEach(Array(range), id: \.self) { index in
@@ -85,26 +89,54 @@ struct PanelCoreClusterSection: View {
                     let cellTint = Design.Palette.loadTint(for: load, base: tint)
                     let isHovered = hoveredCore == index
                     let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    let fillHeight = load > 0 ? max(barHeight * CGFloat(load), 3) : 0
+
                     ZStack(alignment: .bottom) {
-                        shape.fill(Design.Palette.track)
-                        if load > 0 {
-                            Rectangle()
-                                .fill(LinearGradient(
-                                    colors: [cellTint, cellTint.opacity(0.76)],
-                                    startPoint: .top, endPoint: .bottom
-                                ))
-                                .frame(height: max(barHeight * CGFloat(load), 2.5))
-                                .animation(Design.Motion.respectingAccessibility(Design.Motion.metric), value: load)
+                        // Micro-beveled glass cell well
+                        shape.fill(Design.Palette.track.opacity(isHovered ? 0.95 : 0.72))
+
+                        // Subtle 50% calibration hairline inside each cell
+                        Rectangle()
+                            .fill(Design.Palette.primaryText.opacity(0.06))
+                            .frame(height: 0.75)
+                            .offset(y: -(barHeight * 0.5))
+
+                        if fillHeight > 0 {
+                            VStack(spacing: 0) {
+                                // Luminous specular top edge cap
+                                Rectangle()
+                                    .fill(Color.white.opacity(isHovered ? 0.85 : 0.55))
+                                    .frame(height: 1.5)
+                                Rectangle()
+                                    .fill(LinearGradient(
+                                        colors: [cellTint, cellTint.opacity(0.62)],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    ))
+                            }
+                            .frame(height: fillHeight)
+                            .animation(Design.Motion.respectingAccessibility(Design.Motion.metric), value: load)
+                        }
+
+                        if showMicroLabel {
+                            Text("\(prefix)\(index + 1)")
+                                .font(.system(size: 8.5, weight: isHovered ? .bold : .medium).monospacedDigit())
+                                .foregroundStyle(isHovered ? Design.Palette.primaryText : Design.Palette.tertiaryText)
+                                .padding(.top, 2.5)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                         }
                     }
                     .clipShape(shape)
                     .frame(width: barWidth, height: barHeight)
                     .overlay {
-                        if isHovered {
-                            shape.strokeBorder(cellTint.opacity(0.95), lineWidth: 1.25)
-                        }
+                        shape.strokeBorder(
+                            isHovered ? cellTint.opacity(0.98) : Design.Palette.cardBorder.opacity(0.75),
+                            lineWidth: isHovered ? 1.4 : Design.Space.hairline
+                        )
                     }
+                    .shadow(color: isHovered ? cellTint.opacity(0.45) : .clear, radius: isHovered ? 6 : 0, y: 1)
                     .scaleEffect(isHovered ? 1.08 : 1.0)
+                    .zIndex(isHovered ? 2 : 0)
                     .animation(Design.Motion.respectingAccessibility(Design.Motion.scrub), value: isHovered)
                     .contentShape(Rectangle())
                     .pointingHandCursor()

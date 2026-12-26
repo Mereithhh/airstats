@@ -106,41 +106,41 @@ public enum Design {
         public static func defaultMetricNSColor(_ id: CollectorID) -> NSColor {
             switch id {
             case .cpu:
-                return dynamicColor(dark: (0.231, 0.510, 0.965), light: (0.114, 0.306, 0.847)) // #3B82F6 / #1D4ED8
+                return dynamicColor(dark: (0.290, 0.565, 1.000), light: (0.114, 0.306, 0.847)) // #4A90FF / #1D4ED8
             case .memory:
-                return dynamicColor(dark: (0.063, 0.725, 0.506), light: (0.020, 0.588, 0.412)) // #10B981 / #059669
+                return dynamicColor(dark: (0.063, 0.824, 0.576), light: (0.020, 0.588, 0.412)) // #10D293 / #059669
             case .gpu:
-                return dynamicColor(dark: (0.659, 0.333, 0.969), light: (0.486, 0.227, 0.929)) // #A855F7 / #7C3AED
+                return dynamicColor(dark: (0.718, 0.388, 1.000), light: (0.486, 0.227, 0.929)) // #B763FF / #7C3AED
             case .network:
-                return dynamicColor(dark: (0.024, 0.714, 0.831), light: (0.031, 0.569, 0.698)) // #06B6D4 / #0891B2
+                return dynamicColor(dark: (0.055, 0.808, 0.933), light: (0.031, 0.569, 0.698)) // #0ECEEE / #0891B2
             case .disk:
-                return dynamicColor(dark: (0.388, 0.400, 0.945), light: (0.310, 0.275, 0.898)) // #6366F1 / #4F46E5
+                return dynamicColor(dark: (0.451, 0.471, 1.000), light: (0.310, 0.275, 0.898)) // #7378FF / #4F46E5
             case .power:
-                return dynamicColor(dark: (0.961, 0.620, 0.043), light: (0.851, 0.467, 0.024)) // #F59E0B / #D97706
+                return dynamicColor(dark: (1.000, 0.686, 0.118), light: (0.851, 0.467, 0.024)) // #FFAF1E / #D97706
             case .thermal:
-                return dynamicColor(dark: (0.976, 0.451, 0.086), light: (0.918, 0.345, 0.047)) // #F97316 / #EA580C
+                return dynamicColor(dark: (1.000, 0.490, 0.145), light: (0.918, 0.345, 0.047)) // #FF7D25 / #EA580C
             case .processes, .system:
                 return .secondaryLabelColor
             }
         }
 
-        /// Luminous sky-cyan sibling tone for Efficiency cores so P-cores and E-cores pop clearly.
+        /// Luminous electric-cyan sibling tone for Efficiency cores so P-cores and E-cores pop clearly.
         public static let efficiencyCore = Color(nsColor: dynamicColor(
-            dark: (0.220, 0.741, 0.973),   // #38BDF8
+            dark: (0.180, 0.820, 0.996),   // #2ED1FE
             light: (0.008, 0.518, 0.780)   // #0284C7
         ))
 
-        /// Vivid amber & rose-coral alert tones.
+        /// Vivid solar amber & crimson-rose alert tones.
         public static let warning = Color(nsColor: warningNSColor)
         public static let critical = Color(nsColor: criticalNSColor)
 
         public static let warningNSColor = dynamicColor(
-            dark: (0.961, 0.620, 0.043),   // #F59E0B
+            dark: (1.000, 0.686, 0.118),   // #FFAF1E
             light: (0.851, 0.467, 0.024)   // #D97706
         )
 
         public static let criticalNSColor = dynamicColor(
-            dark: (0.957, 0.247, 0.369),   // #F43F5E
+            dark: (1.000, 0.278, 0.424),   // #FF476C
             light: (0.882, 0.114, 0.282)   // #E11D48
         )
 
@@ -223,9 +223,9 @@ public enum Design {
     public enum Chart {
         public static let sparklineHeight: CGFloat = 28
         public static let detailHeight: CGFloat = 64
-        public static let lineWidth: CGFloat = 1.5
-        public static let fillOpacity: Double = 0.16
-        public static let gridOpacity: Double = 0.08
+        public static let lineWidth: CGFloat = 1.85
+        public static let fillOpacity: Double = 0.24
+        public static let gridOpacity: Double = 0.10
         /// Points below which a series is drawn as a flat baseline rather than a line,
         /// so a chart with two samples does not imply a trend it cannot support.
         public static let minimumPoints = 3
@@ -784,20 +784,23 @@ private struct FrostedBentoCardModifier: ViewModifier {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         let dark = colorScheme == .dark
         let bloomOpacity: Double = {
-            if dark { return isSelected ? 0.24 : (isHovering ? 0.21 : 0.14) }
-            return isSelected ? 0.14 : (isHovering ? 0.12 : 0.08)
+            if dark { return isSelected ? 0.34 : (isHovering ? 0.30 : 0.19) }
+            return isSelected ? 0.20 : (isHovering ? 0.17 : 0.10)
         }()
         let topRim: Color = {
             if let accent, (isSelected || isHovering) {
-                return accent.opacity(dark ? 0.72 : 0.52)
+                return accent.opacity(dark ? 0.88 : 0.65)
             }
-            return dark ? Color.white.opacity(0.18) : Color.white.opacity(0.85)
+            if let accent {
+                return accent.opacity(dark ? 0.32 : 0.26)
+            }
+            return dark ? Color.white.opacity(0.22) : Color.white.opacity(0.90)
         }()
         let bottomRim: Color = {
-            if let accent, isSelected {
+            if let accent, (isSelected || isHovering) {
                 return accent.opacity(dark ? 0.42 : 0.30)
             }
-            return dark ? Color.white.opacity(0.08) : Color.black.opacity(0.08)
+            return dark ? Color.white.opacity(0.08) : Color.black.opacity(0.09)
         }()
 
         content
@@ -805,18 +808,29 @@ private struct FrostedBentoCardModifier: ViewModifier {
                 ZStack {
                     shape.fill(.ultraThinMaterial)
                     shape.fill(dark
-                               ? Color(white: 0.11, opacity: isHovering ? 0.36 : 0.44)
-                               : Color.white.opacity(isHovering ? 0.56 : 0.46))
+                               ? Color(red: 0.075, green: 0.090, blue: 0.135, opacity: isHovering ? 0.56 : 0.66)
+                               : Color.white.opacity(isHovering ? 0.78 : 0.66))
                     if let accent {
                         shape.fill(
                             RadialGradient(
-                                colors: [accent.opacity(bloomOpacity), Color.clear],
+                                colors: [accent.opacity(bloomOpacity), accent.opacity(bloomOpacity * 0.25), Color.clear],
                                 center: .topLeading,
-                                startRadius: 4,
-                                endRadius: 210
+                                startRadius: 6,
+                                endRadius: 260
                             )
                         )
                     }
+                    // Subtle overhead specular sheen across the upper glass pane
+                    shape.fill(
+                        LinearGradient(
+                            stops: [
+                                .init(color: Color.white.opacity(dark ? (isHovering ? 0.10 : 0.06) : 0.45), location: 0),
+                                .init(color: Color.clear, location: 0.28),
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
                 }
             }
             .overlay(
@@ -826,20 +840,21 @@ private struct FrostedBentoCardModifier: ViewModifier {
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
-                    lineWidth: isSelected ? 1.15 : Design.Space.hairline
+                    lineWidth: (isSelected || (isInteractive && isHovering)) ? 1.2 : Design.Space.hairline
                 )
             )
             .shadow(
                 color: (accent ?? Color.black).opacity(
                     dark
-                        ? (isHovering ? 0.18 : 0.08)
-                        : (isHovering ? 0.10 : 0.04)
+                        ? (isHovering ? 0.28 : 0.10)
+                        : (isHovering ? 0.16 : 0.05)
                 ),
-                radius: isHovering ? 14 : 6,
+                radius: isHovering ? 18 : 7,
                 x: 0,
-                y: isHovering ? 5 : 2
+                y: isHovering ? 6 : 2
             )
-            .scaleEffect(isInteractive && isHovering ? 1.006 : 1.0)
+            .offset(y: isInteractive && isHovering ? -1.5 : 0)
+            .scaleEffect(isInteractive && isHovering ? 1.007 : 1.0)
             .animation(Design.Motion.respectingAccessibility(Design.Motion.hover), value: isHovering)
             .animation(Design.Motion.respectingAccessibility(Design.Motion.hover), value: isSelected)
             .onHover { hovering in

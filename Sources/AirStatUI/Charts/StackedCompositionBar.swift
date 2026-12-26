@@ -247,4 +247,19 @@ extension CompositionSegment {
                                tint: Design.Palette.track, isRemainder: true),
         ]
     }
+
+    /// 3-segment disk capacity breakdown: truly used, macOS purgeable cache, and free space.
+    public static func disk(_ volume: VolumeInfo) -> [CompositionSegment] {
+        let purgeable = min(volume.purgeableBytes, volume.availableBytes > volume.freeBytes ? volume.availableBytes - volume.freeBytes : volume.purgeableBytes)
+        let activeUsed = volume.usedBytes > purgeable ? volume.usedBytes - purgeable : volume.usedBytes
+        let free = volume.freeBytes
+        return [
+            CompositionSegment(id: "used", label: "已用", shortLabel: "已用",
+                               value: Double(activeUsed), tint: Design.Palette.defaultMetric(.disk)),
+            CompositionSegment(id: "purgeable", label: "可清除", shortLabel: "可清除",
+                               value: Double(purgeable), tint: Design.Palette.defaultMetric(.network)),
+            CompositionSegment(id: "free", label: "可用", shortLabel: "可用",
+                               value: Double(free), tint: Design.Palette.track, isRemainder: true),
+        ]
+    }
 }
