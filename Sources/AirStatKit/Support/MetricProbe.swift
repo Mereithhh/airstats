@@ -190,6 +190,10 @@ public enum MetricProbe {
                 }
                 parts.append("\(label)=\(fmtUsed)" + (fmtTotal.map { "/\($0)" } ?? ""))
             }
+            if let alloc = device.vramAllocatedBytes {
+                let fmtAlloc = device.hasUnifiedMemory ? fmt.memory(alloc) : fmt.bytes(alloc)
+                parts.append("metal-alloc=\(fmtAlloc)")
+            }
             if let cores = device.coreCount { parts.append("cores=\(cores)") }
             parts.append(device.isBuiltIn ? "builtin" : "external")
             return parts.joined(separator: "  ")

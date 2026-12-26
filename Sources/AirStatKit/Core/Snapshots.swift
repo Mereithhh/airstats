@@ -153,6 +153,9 @@ public struct GPUDevice: Sendable, Equatable, Hashable, Identifiable {
     /// 0...1. Nil when the driver exposes no utilisation channel.
     public var utilization: Double?
     public var vramUsedBytes: UInt64?
+    /// Total system memory allocated to Metal/GPU buffers (`Alloc system memory` on
+    /// Apple Silicon). Includes resident MLX / LLM weights even when GPU compute is 0%.
+    public var vramAllocatedBytes: UInt64?
     public var vramTotalBytes: UInt64?
     public var isBuiltIn: Bool
     public var isRemovable: Bool
@@ -167,7 +170,8 @@ public struct GPUDevice: Sendable, Equatable, Hashable, Identifiable {
     public var hasUnifiedMemory: Bool
 
     public init(id: String, name: String, utilization: Double? = nil,
-                vramUsedBytes: UInt64? = nil, vramTotalBytes: UInt64? = nil,
+                vramUsedBytes: UInt64? = nil, vramAllocatedBytes: UInt64? = nil,
+                vramTotalBytes: UInt64? = nil,
                 isBuiltIn: Bool = true, isRemovable: Bool = false, coreCount: Int? = nil,
                 rendererUtilization: Double? = nil, tilerUtilization: Double? = nil,
                 hasUnifiedMemory: Bool = false) {
@@ -175,6 +179,7 @@ public struct GPUDevice: Sendable, Equatable, Hashable, Identifiable {
         self.name = name
         self.utilization = utilization
         self.vramUsedBytes = vramUsedBytes
+        self.vramAllocatedBytes = vramAllocatedBytes
         self.vramTotalBytes = vramTotalBytes
         self.isBuiltIn = isBuiltIn
         self.isRemovable = isRemovable
@@ -617,6 +622,9 @@ public struct ProcessRow: Sendable, Equatable, Hashable, Identifiable {
     /// Per-process GPU time share over the last interval (0...100+), derived from
     /// IOAccelerator/AGXDeviceUserClient `AppUsage.accumulatedGPUTime` without root.
     public var gpuPercent: Double?
+    /// True when the process holds an open Metal / AGX user client context (e.g. an
+    /// idle MLX / oMLX server keeping model weights resident in unified GPU memory).
+    public var hasGPUContext: Bool
     public var isAppleSignedSystem: Bool
 
     public init(pid: Int32, parentPID: Int32 = 0, name: String, executablePath: String? = nil,
@@ -624,7 +632,7 @@ public struct ProcessRow: Sendable, Equatable, Hashable, Identifiable {
                 threadCount: Int = 0, userName: String? = nil, startTime: Date? = nil,
                 diskReadBytesPerSecond: Double? = nil, diskWriteBytesPerSecond: Double? = nil,
                 powerWatts: Double? = nil, gpuPercent: Double? = nil,
-                isAppleSignedSystem: Bool = false) {
+                hasGPUContext: Bool = false, isAppleSignedSystem: Bool = false) {
         self.pid = pid
         self.parentPID = parentPID
         self.name = name
@@ -639,6 +647,7 @@ public struct ProcessRow: Sendable, Equatable, Hashable, Identifiable {
         self.diskWriteBytesPerSecond = diskWriteBytesPerSecond
         self.powerWatts = powerWatts
         self.gpuPercent = gpuPercent
+        self.hasGPUContext = hasGPUContext
         self.isAppleSignedSystem = isAppleSignedSystem
     }
 }

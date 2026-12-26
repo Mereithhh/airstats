@@ -19,12 +19,12 @@ public final class ProcessCollector: MetricSource {
     /// usually are idle: an editor left open holds gigabytes at 0%. These extra rows
     /// are the largest resident sets outside the CPU cut, so a memory-ranked list has
     /// the right processes to rank.
-    private static let memoryRowLimit = 10
+    private static let memoryRowLimit = 20
     /// The first pass ranks on resident size, but the row shows phys_footprint, and a
-    /// process whose footprint is mostly compressed pages can rank low on one and top
-    /// on the other. Reading rusage for every process would double the collector's
-    /// cost, so instead twice the tail is fetched and trimmed on the displayed figure.
-    private static let memoryCandidateLimit = 20
+    /// process whose footprint is mostly compressed pages or Metal MLX unified buffers
+    /// can rank low on one and top on the other. Reading 48 candidates guarantees idle
+    /// multi-GB LLM servers (e.g. oMLX) always appear in the top memory list.
+    private static let memoryCandidateLimit = 48
 
     /// Cumulative per-process counters carried between samples, keyed by pid.
     private struct Baseline {
@@ -194,10 +194,11 @@ public final class ProcessCollector: MetricSource {
 
         var rows: [ProcessRow] = []
         var includedPIDs = Set<pid_t>()
-        rows.reserveCapacity(Self.rowLimit + Self.memoryRowLimit + 10)
+        rows.reserveCapacity(Self.rowLimit + Self.memoryRowLimit + 20)
         for candidate in candidates.prefix(Self.rowLimit) {
             if let row = buildRow(candidate, elapsed: context.elapsed,
-                                  gpuPercent: gpuPercentages[candidate.pid]) {
+                                  gpuPercent: gpuPercentages[candidate.pid],
+                                  hasGPUContext: gpuClients[candidate.pid] != nil) {
                 rows.append(row)
                 includedPIDs.insert(row.pid)
             }
@@ -208,7 +209,8 @@ public final class ProcessCollector: MetricSource {
             let tailEnd = min(candidates.count, Self.rowLimit + Self.memoryCandidateLimit)
             var tail = candidates[Self.rowLimit..<tailEnd]
                 .compactMap { buildRow($0, elapsed: context.elapsed,
-                                       gpuPercent: gpuPercentages[$0.pid]) }
+                                       gpuPercent: gpuPercentages[$0.pid],
+                                       hasGPUContext: gpuClients[$0.pid] != nil) }
             tail.sort { $0.memoryBytes > $1.memoryBytes }
             tail.removeLast(max(0, tail.count - Self.memoryRowLimit))
             tail.sort { $0.cpuPercent > $1.cpuPercent }
@@ -219,14 +221,16 @@ public final class ProcessCollector: MetricSource {
         }
 
         // Ensure top GPU consumers (including system daemons like WindowServer whose
-        // `proc_pidinfo` may be inaccessible to non-root) are always represented.
+        // `proc_pidinfo` may be inaccessible to non-root) AND idle Metal GPU clients
+        // holding large unified memory models (e.g. oMLX / llama-server) are included.
         let topGPU = gpuPercentages
             .filter { !includedPIDs.contains($0.key) }
             .sorted { $0.value > $1.value }
             .prefix(10)
         for (pid, gpuPct) in topGPU {
             if let existing = candidates.first(where: { $0.pid == pid }),
-               let row = buildRow(existing, elapsed: context.elapsed, gpuPercent: gpuPct) {
+               let row = buildRow(existing, elapsed: context.elapsed,
+                                  gpuPercent: gpuPct, hasGPUContext: true) {
                 rows.append(row)
                 includedPIDs.insert(pid)
             } else if let fallbackName = gpuClients[pid]?.name, !fallbackName.isEmpty {
@@ -235,8 +239,24 @@ public final class ProcessCollector: MetricSource {
                                        name: fallbackName,
                                        executablePath: path,
                                        gpuPercent: gpuPct,
+                                       hasGPUContext: true,
                                        isAppleSignedSystem: path.map(Self.isSystemPath) ?? false))
                 includedPIDs.insert(pid)
+            }
+        }
+
+        // Also include remaining idle Metal client processes (e.g. loaded MLX models at
+        // 0% CPU / 0% GPU compute) so their unified memory footprint is never missed.
+        let remainingGPUCandidates = candidates
+            .filter { !includedPIDs.contains($0.pid) && gpuClients[$0.pid] != nil }
+            .sorted { $0.residentBytes > $1.residentBytes }
+            .prefix(12)
+        for candidate in remainingGPUCandidates {
+            if let row = buildRow(candidate, elapsed: context.elapsed,
+                                  gpuPercent: gpuPercentages[candidate.pid],
+                                  hasGPUContext: true) {
+                rows.append(row)
+                includedPIDs.insert(row.pid)
             }
         }
 
@@ -282,7 +302,8 @@ public final class ProcessCollector: MetricSource {
     /// Second pass, run only for the rows that will actually be displayed: names,
     /// paths and rusage cost roughly as much again as ranking every process did.
     private func buildRow(_ candidate: Candidate, elapsed: TimeInterval,
-                          gpuPercent: Double? = nil) -> ProcessRow? {
+                          gpuPercent: Double? = nil,
+                          hasGPUContext: Bool = false) -> ProcessRow? {
         var all = proc_taskallinfo()
         let size = Int32(MemoryLayout<proc_taskallinfo>.size)
         let read = withUnsafeMutablePointer(to: &all) {
@@ -361,6 +382,7 @@ public final class ProcessCollector: MetricSource {
                           diskWriteBytesPerSecond: writeRate,
                           powerWatts: watts,
                           gpuPercent: gpuPercent,
+                          hasGPUContext: hasGPUContext,
                           isAppleSignedSystem: path.map(Self.isSystemPath) ?? false)
     }
 

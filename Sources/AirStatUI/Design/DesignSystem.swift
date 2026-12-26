@@ -685,3 +685,73 @@ extension NSAppearance {
         bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
     }
 }
+
+// MARK: - Pointing-hand hover cursor (safe in non-activating NSPanels)
+
+/// AppKit tracking-area view that sets `NSCursor.pointingHand` while hovered, even
+/// when hosted inside a `.nonactivatingPanel` where SwiftUI's cursor APIs or
+/// `resetCursorRects` do not fire until the app activates.
+private final class PointingHandTrackingNSView: NSView {
+    private var trackingArea: NSTrackingArea?
+    private var isInside = false
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let existing = trackingArea { removeTrackingArea(existing) }
+        let area = NSTrackingArea(
+            rect: .zero,
+            options: [.mouseEnteredAndExited, .cursorUpdate, .activeAlways, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        trackingArea = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        isInside = true
+        NSCursor.pointingHand.set()
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        if isInside { NSCursor.pointingHand.set() }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        if isInside {
+            isInside = false
+            NSCursor.arrow.set()
+        }
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow == nil, isInside {
+            isInside = false
+            NSCursor.arrow.set()
+        }
+        super.viewWillMove(toWindow: newWindow)
+    }
+}
+
+private struct PointingHandOverlay: NSViewRepresentable {
+    func makeNSView(context: Context) -> PointingHandTrackingNSView {
+        PointingHandTrackingNSView()
+    }
+
+    func updateNSView(_ nsView: PointingHandTrackingNSView, context: Context) {}
+}
+
+extension View {
+    /// Shows the macOS pointing-hand cursor on hover without intercepting clicks or
+    /// leaking cursor stack state if the view disappears while hovered.
+    public func pointingHandCursor(_ enabled: Bool = true) -> some View {
+        overlay {
+            if enabled {
+                PointingHandOverlay()
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+}

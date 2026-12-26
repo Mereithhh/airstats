@@ -108,12 +108,14 @@ public final class GPUCollector: MetricSource {
             var renderer: Double?
             var tiler: Double?
             var vramUsed: UInt64?
+            var vramAllocated: UInt64?
 
             if device.service != 0, !device.statsUnavailable {
                 if let stats = Self.performanceStatistics(device.service) {
                     // Memory is a level, not an accumulator, so it is always readable;
                     // only the time-averaged percentages need a usable window.
                     vramUsed = Self.bytes(stats, Self.vramUsedKeys)
+                    vramAllocated = Self.bytes(stats, Self.vramAllocatedKeys)
                     if windowIsUsable {
                         utilization = Self.fraction(stats, Self.utilizationKeys)
                         renderer = Self.fraction(stats, Self.rendererKeys)
@@ -130,6 +132,7 @@ public final class GPUCollector: MetricSource {
                                   name: device.name,
                                   utilization: utilization,
                                   vramUsedBytes: vramUsed,
+                                  vramAllocatedBytes: vramAllocated,
                                   vramTotalBytes: device.vramTotalBytes,
                                   isBuiltIn: device.isBuiltIn,
                                   isRemovable: device.isRemovable,
@@ -221,6 +224,11 @@ public final class GPUCollector: MetricSource {
     /// only this process's allocations (81 KB here) and would read as an empty GPU.
     private static let vramUsedKeys = [
         "In use system memory", "vramUsedBytes", "gartUsedBytes", "Alloc system memory",
+    ]
+    /// Total Metal/GPU buffer allocation in unified memory — includes resident MLX /
+    /// oMLX / llama.cpp model weights even while GPU compute utilisation is 0%.
+    private static let vramAllocatedKeys = [
+        "Alloc system memory",
     ]
 
     /// Reading this dictionary *resets* the driver's utilisation accumulator: the

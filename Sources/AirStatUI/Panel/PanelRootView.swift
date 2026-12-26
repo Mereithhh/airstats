@@ -269,6 +269,7 @@ struct PanelUpdateRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .pointingHandCursor()
         .onHover { hovering in
             withAnimation(Design.Motion.respectingAccessibility(Design.Motion.hover)) {
                 isHovering = hovering
@@ -310,6 +311,7 @@ struct PanelInsightRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .pointingHandCursor()
         .onHover { hovering in
             withAnimation(Design.Motion.respectingAccessibility(Design.Motion.hover)) {
                 isHovering = hovering
@@ -388,6 +390,7 @@ struct PanelFooterButton: View {
             .contentShape(RoundedRectangle(cornerRadius: Design.Radius.control, style: .continuous))
         }
         .buttonStyle(.plain)
+        .pointingHandCursor()
         .onHover { hovering in
             withAnimation(Design.Motion.respectingAccessibility(Design.Motion.hover)) {
                 isHovering = hovering

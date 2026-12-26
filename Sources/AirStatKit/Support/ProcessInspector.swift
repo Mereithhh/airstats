@@ -46,6 +46,10 @@ public struct ProcessAppGroup: Sendable, Equatable, Identifiable {
         !processes.isEmpty && processes.allSatisfy(\.isAppleSignedSystem)
     }
 
+    public var hasGPUContext: Bool {
+        processes.contains(where: \.hasGPUContext)
+    }
+
     /// Representative row used for bundle icon lookup and fallback metadata.
     public var representative: ProcessRow {
         processes.first(where: { $0.executablePath == executablePath })

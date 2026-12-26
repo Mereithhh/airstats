@@ -160,6 +160,7 @@ public enum SnapshotFixtures {
             GPUDevice(id: "builtin", name: "Apple M3 Pro",
                       utilization: utilization,
                       vramUsedBytes: UInt64(Double(13_958_643_712) * utilization * 0.42),
+                      vramAllocatedBytes: UInt64(Double(13_958_643_712) * max(0.28, utilization * 0.65)),
                       vramTotalBytes: 13_958_643_712,
                       isBuiltIn: true, isRemovable: false, coreCount: 14,
                       hasUnifiedMemory: true)
@@ -309,7 +310,8 @@ public enum SnapshotFixtures {
                            diskReadBytesPerSecond: entry.4 * 0.7,
                            diskWriteBytesPerSecond: entry.4 * 0.3,
                            powerWatts: entry.5,
-                           gpuPercent: entry.6)
+                           gpuPercent: entry.6,
+                           hasGPUContext: entry.6 != nil)
             },
             totalProcessCount: 648,
             totalThreadCount: 2_314

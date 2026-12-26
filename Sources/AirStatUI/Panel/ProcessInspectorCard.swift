@@ -84,6 +84,7 @@ struct ProcessInspectorCard: View {
                             .background(Capsule().fill(Design.Palette.track.opacity(0.7)))
                         }
                         .buttonStyle(.plain)
+                        .pointingHandCursor()
                     }
 
                     processIcon(for: row, size: 16)
@@ -94,6 +95,15 @@ struct ProcessInspectorCard: View {
                         .lineLimit(1)
 
                     metaTag("PID \(row.pid)")
+
+                    if row.hasGPUContext {
+                        Text("Metal")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(Design.Palette.metric(.gpu))
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1.5)
+                            .background(Capsule().fill(Design.Palette.metric(.gpu).opacity(0.16)))
+                    }
 
                     if let user = row.userName, !user.isEmpty {
                         metaTag(user)
@@ -153,6 +163,7 @@ struct ProcessInspectorCard: View {
                         )
                     }
                     .buttonStyle(.plain)
+                    .pointingHandCursor()
                     .help("点击复制完整启动命令")
                 }
 
@@ -332,6 +343,7 @@ struct ProcessInspectorCard: View {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            .pointingHandCursor()
                         }
                     }
                 }
@@ -403,6 +415,7 @@ struct ProcessInspectorCard: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .pointingHandCursor()
     }
 
     private func actionButton(icon: String, label: String, tint: Color? = nil,
@@ -424,6 +437,7 @@ struct ProcessInspectorCard: View {
             .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         }
         .buttonStyle(.plain)
+        .pointingHandCursor()
     }
 
     @ViewBuilder

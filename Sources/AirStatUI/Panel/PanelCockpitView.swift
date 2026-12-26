@@ -235,6 +235,7 @@ struct PanelCockpitView: View {
                     .foregroundStyle(isExpanded(.system) ? Design.Palette.primaryText : Design.Palette.tertiaryText)
                 }
                 .buttonStyle(.plain)
+                .pointingHandCursor()
                 .help("点击查看本机详细信息")
             }
             .padding(.horizontal, Design.Space.xs)
@@ -415,6 +416,20 @@ struct PanelCockpitView: View {
                         .foregroundStyle(activeTint)
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
+                } else if let alloc = gpu?.vramAllocatedBytes,
+                          let used = gpu?.vramUsedBytes,
+                          alloc > used + 64 * 1024 * 1024 {
+                    Text("分配 \(formatter.memory(alloc)) · 活跃 \(formatter.memory(used))")
+                        .font(.system(size: 10).monospacedDigit())
+                        .foregroundStyle(Design.Palette.tertiaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                } else if let alloc = gpu?.vramAllocatedBytes, alloc > 0 {
+                    Text("分配 \(formatter.memory(alloc))")
+                        .font(.system(size: 10).monospacedDigit())
+                        .foregroundStyle(Design.Palette.tertiaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                 } else if let used = gpu?.vramUsedBytes {
                     Text("占用 \(formatter.memory(used))")
                         .font(.system(size: 10).monospacedDigit())
@@ -557,6 +572,7 @@ struct PanelCockpitView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .pointingHandCursor()
         .help("切换显示前 5 / 前 10 名（快捷键 E）")
     }
 
@@ -599,6 +615,7 @@ struct PanelCockpitView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .pointingHandCursor()
     }
 
     private func processColumnCard(title: String, dotTint: Color,
@@ -679,6 +696,22 @@ struct PanelCockpitView: View {
     }
 
     private func topProcesses(_ snapshot: ProcessSnapshot, by sortKey: ProcessSortKey) -> [ProcessRow] {
+        if sortKey == .gpu {
+            let active = snapshot.processes
+                .filter { ($0.gpuPercent ?? 0) >= 0.05 }
+                .sorted { ($0.gpuPercent ?? 0) > ($1.gpuPercent ?? 0) }
+            if active.count >= activeProcessRowLimit {
+                return Array(active.prefix(activeProcessRowLimit))
+            }
+            let activePIDs = Set(active.map(\.pid))
+            // Fill remaining GPU slots with idle Metal-resident processes (e.g. oMLX /
+            // llama-server holding multi-GB weights in unified GPU memory at 0% compute).
+            let resident = snapshot.processes
+                .filter { !activePIDs.contains($0.pid) && $0.hasGPUContext && $0.memoryBytes >= 64 * 1024 * 1024 }
+                .sorted { $0.memoryBytes > $1.memoryBytes }
+            return Array((active + resident).prefix(activeProcessRowLimit))
+        }
+
         let sorted = snapshot.processes.sorted { a, b in
             switch sortKey {
             case .cpu: return a.cpuPercent > b.cpuPercent
@@ -692,7 +725,6 @@ struct PanelCockpitView: View {
         }
         let filtered = sorted.filter { p in
             switch sortKey {
-            case .gpu: return (p.gpuPercent ?? 0) >= 0.05
             case .memory: return p.memoryBytes > 0
             case .diskIO: return diskTotal(p) > 0
             case .energy: return (p.powerWatts ?? 0) >= 0.0005
@@ -704,6 +736,20 @@ struct PanelCockpitView: View {
 
     private func topGroups(_ snapshot: ProcessSnapshot, by sortKey: ProcessSortKey) -> [ProcessAppGroup] {
         let groups = ProcessInspector.group(snapshot.processes)
+        if sortKey == .gpu {
+            let active = groups
+                .filter { $0.totalGPUPercent >= 0.05 }
+                .sorted { $0.totalGPUPercent > $1.totalGPUPercent }
+            if active.count >= activeProcessRowLimit {
+                return Array(active.prefix(activeProcessRowLimit))
+            }
+            let activeIDs = Set(active.map(\.id))
+            let resident = groups
+                .filter { !activeIDs.contains($0.id) && $0.hasGPUContext && $0.totalMemoryBytes >= 64 * 1024 * 1024 }
+                .sorted { $0.totalMemoryBytes > $1.totalMemoryBytes }
+            return Array((active + resident).prefix(activeProcessRowLimit))
+        }
+
         let sorted = groups.sorted { a, b in
             switch sortKey {
             case .cpu: return a.totalCPUPercent > b.totalCPUPercent
@@ -717,7 +763,6 @@ struct PanelCockpitView: View {
         }
         let filtered = sorted.filter { g in
             switch sortKey {
-            case .gpu: return g.totalGPUPercent >= 0.05
             case .memory: return g.totalMemoryBytes > 0
             case .diskIO: return g.totalDiskBytesPerSecond > 0
             case .energy: return g.totalPowerWatts >= 0.0005
@@ -752,11 +797,19 @@ struct PanelCockpitView: View {
         let isFamilyHover = !isExactHover && hoveredGroupID == groupID
         let isSelected = isInspectedPID(process.pid)
 
+        let isIdleMetal = sortKey == .gpu && (process.gpuPercent ?? 0) < 0.05 && process.hasGPUContext
         let value: String = {
             switch sortKey {
             case .cpu, .name, .pid: return formatter.unclampedPercent(process.cpuPercent)
             case .memory: return formatter.memory(process.memoryBytes)
-            case .gpu: return process.gpuPercent.map { formatter.unclampedPercent($0) } ?? MetricFormatter.unavailable
+            case .gpu:
+                if let pct = process.gpuPercent, pct >= 0.05 {
+                    return formatter.unclampedPercent(pct)
+                }
+                if process.hasGPUContext && process.memoryBytes > 0 {
+                    return "常驻 \(formatter.memory(process.memoryBytes))"
+                }
+                return MetricFormatter.unavailable
             case .energy: return formatter.processPower(process.powerWatts)
             case .diskIO: return formatter.diskRate(diskTotal(process))
             case .networkIO: return MetricFormatter.unavailable
@@ -764,6 +817,7 @@ struct PanelCockpitView: View {
         }()
         let highlight: Color = {
             if isExactHover || isSelected { return accent }
+            if isIdleMetal { return Design.Palette.tertiaryText }
             if sortKey == .cpu && process.cpuPercent >= 80 { return Design.Palette.warning }
             if sortKey == .gpu && (process.gpuPercent ?? 0) >= 25 { return accent }
             return Design.Palette.secondaryText
@@ -831,6 +885,7 @@ struct PanelCockpitView: View {
             .contentShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
         }
         .buttonStyle(.plain)
+        .pointingHandCursor()
         .padding(.horizontal, -5)
         .onHover { hovering in
             if hovering {
@@ -847,12 +902,20 @@ struct PanelCockpitView: View {
                                  accent: Color, share: Double) -> some View {
         let isHovered = hoveredGroupID == group.id
         let isSelected = isInspectedGroup(group.id)
+        let isIdleMetal = sortKey == .gpu && group.totalGPUPercent < 0.05 && group.hasGPUContext
 
         let value: String = {
             switch sortKey {
             case .cpu, .name, .pid: return formatter.unclampedPercent(group.totalCPUPercent)
             case .memory: return formatter.memory(group.totalMemoryBytes)
-            case .gpu: return group.totalGPUPercent > 0.05 ? formatter.unclampedPercent(group.totalGPUPercent) : MetricFormatter.unavailable
+            case .gpu:
+                if group.totalGPUPercent >= 0.05 {
+                    return formatter.unclampedPercent(group.totalGPUPercent)
+                }
+                if group.hasGPUContext && group.totalMemoryBytes > 0 {
+                    return "常驻 \(formatter.memory(group.totalMemoryBytes))"
+                }
+                return MetricFormatter.unavailable
             case .energy: return formatter.processPower(group.totalPowerWatts > 0 ? group.totalPowerWatts : nil)
             case .diskIO: return formatter.diskRate(group.totalDiskBytesPerSecond)
             case .networkIO: return MetricFormatter.unavailable
@@ -860,6 +923,7 @@ struct PanelCockpitView: View {
         }()
         let highlight: Color = {
             if isHovered || isSelected { return accent }
+            if isIdleMetal { return Design.Palette.tertiaryText }
             if sortKey == .cpu && group.totalCPUPercent >= 80 { return Design.Palette.warning }
             if sortKey == .gpu && group.totalGPUPercent >= 25 { return accent }
             return Design.Palette.secondaryText
@@ -928,6 +992,7 @@ struct PanelCockpitView: View {
             .contentShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
         }
         .buttonStyle(.plain)
+        .pointingHandCursor()
         .padding(.horizontal, -5)
         .onHover { hovering in
             if hovering {
@@ -980,6 +1045,7 @@ struct PanelCockpitView: View {
                     .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
             }
             .buttonStyle(.plain)
+            .pointingHandCursor()
             .help("自定义底栏指标胶囊")
             .popover(isPresented: $showPillPicker, arrowEdge: .top) {
                 auxiliaryPillPickerPopover
@@ -1246,11 +1312,17 @@ struct PanelCockpitView: View {
                 if let device = gpu.primary {
                     HStack(alignment: .top, spacing: Design.Space.xl) {
                         VStack(alignment: .leading, spacing: Design.Space.s) {
-                            if let used = device.vramUsedBytes, let total = device.vramTotalBytes, total > 0 {
-                                PanelBarRow(label: device.memoryLabel,
-                                            value: "\(formatter.memory(used)) / \(formatter.memory(total))",
-                                            fraction: Double(used) / Double(total),
+                            if let alloc = device.vramAllocatedBytes, let total = device.vramTotalBytes, total > 0 {
+                                PanelBarRow(label: "显存分配",
+                                            value: "\(formatter.memory(alloc)) / \(formatter.memory(total))",
+                                            fraction: min(Double(alloc) / Double(total), 1),
                                             tint: Design.Palette.metric(.gpu))
+                            }
+                            if let used = device.vramUsedBytes, let total = device.vramTotalBytes, total > 0 {
+                                PanelBarRow(label: "显存活跃",
+                                            value: "\(formatter.memory(used)) / \(formatter.memory(total))",
+                                            fraction: min(Double(used) / Double(total), 1),
+                                            tint: Design.Palette.metric(.gpu).opacity(0.72))
                             }
                             var entries: [PanelDetailEntry] = [
                                 PanelDetailEntry("显卡", device.name),
@@ -1474,6 +1546,7 @@ struct PanelCockpitView: View {
                                 .background(Capsule().fill(Design.Palette.accent.opacity(0.14)))
                         }
                         .buttonStyle(.plain)
+                        .pointingHandCursor()
                         Spacer(minLength: 0)
                     }
 
@@ -1558,6 +1631,7 @@ struct PanelCockpitView: View {
                 )
         }
         .buttonStyle(.plain)
+        .pointingHandCursor()
     }
 
     private func applyInlineTariff() {
@@ -1728,6 +1802,7 @@ private struct CockpitCardButton<Content: View>: View {
                 .contentShape(shape)
         }
         .buttonStyle(.plain)
+        .pointingHandCursor()
         .onHover { hovering in
             withAnimation(Design.Motion.respectingAccessibility(Design.Motion.hover)) {
                 isHovering = hovering
@@ -1757,6 +1832,7 @@ private struct CockpitDrawerCard<Content: View>: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .pointingHandCursor()
             }
             content
         }
@@ -1811,6 +1887,7 @@ private struct AuxiliaryPill: View {
             .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         }
         .buttonStyle(.plain)
+        .pointingHandCursor()
         .onHover { hovering in
             withAnimation(Design.Motion.respectingAccessibility(Design.Motion.hover)) {
                 isHovering = hovering
